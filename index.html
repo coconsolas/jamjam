@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>jamjam 왁뿌볼</title>
-<meta name="claude:search" content="A 3D wax-coated ball toy (왁뿌볼) that anyone can play with in the browser. Press and hold the ball to crack its pale wax shell with crunchy sounds until the soft raspberry-red squishy core is left, then squeeze the core or take a new ball. One glossy ball on a flat butter-yellow ground. Also: wax cracking ball, ASMR fidget toy, 말랑이, squishy.">
+<meta name="claude:search" content="A 3D wax-coated ball toy (왁뿌볼) that anyone can play with in the browser. Press and hold the ball to crack its pale wax shell with crunchy sounds until the soft raspberry-red squishy core is left, then squeeze the core or take a new ball. One glossy ball on a flat butter-yellow ground, with a thumb-turned dial menu in the bottom right corner. Also: wax cracking ball, ASMR fidget toy, 말랑이, squishy.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
 <style>
@@ -18,10 +18,14 @@ h1{margin:0;font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:400;colo
 p{margin:6px 0 0;max-width:22em;word-break:keep-all}
 button{font:inherit;min-height:52px;padding:10px 26px;border:0;border-radius:26px;background:var(--milk);color:var(--ink);cursor:pointer}
 button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
-#bar{position:absolute;inset:auto 0 16px;display:flex;justify-content:safe center;gap:12px;padding:8px 24px;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:none}
-#bar::-webkit-scrollbar{display:none}
-#bar button{flex:none}
-#bar button:active{transform:scale(.95)}
+#dial{--d:min(280px,76vw);position:absolute;right:0;bottom:0;width:var(--d);height:var(--d);border-radius:100% 0 0;background:var(--jam);overflow:hidden;touch-action:none;cursor:grab;transition:transform .3s cubic-bezier(.3,1.3,.5,1),visibility .3s;transform-origin:100% 100%}
+#dial::before{content:"";position:absolute;left:0;top:0;width:200%;height:200%;border-radius:50%;background:repeating-conic-gradient(#ffffff59 0 1deg,transparent 1deg 5.5deg);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 11px),#000 calc(100% - 10px));mask:radial-gradient(closest-side,transparent calc(100% - 11px),#000 calc(100% - 10px));transform:rotate(var(--rot,0deg))}
+#dial.shut{transform:scale(0) rotate(40deg);visibility:hidden}
+#dial button{position:absolute;right:-36px;bottom:-36px;width:72px;height:72px;padding:0;border-radius:50%;font-size:16px;line-height:1.1;word-break:keep-all}
+#toggle{position:absolute;right:16px;bottom:16px;width:72px;height:72px;padding:0;border-radius:50%;touch-action:manipulation}
+#toggle[aria-expanded=true]{background:var(--milk)!important;color:var(--ink)!important}
+#dial .call{background:var(--butter)!important;color:var(--ink)!important}
+@media(prefers-reduced-motion:reduce){#dial{transition:none}}
 #start{position:absolute;inset:auto 0 32px;width:max-content;margin:auto;font-size:22px;min-height:64px;padding:12px 36px;border-radius:32px}
 #start,.call{background:var(--jam)!important;color:#fff!important}
 [hidden]{display:none!important}
@@ -32,10 +36,11 @@ button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
 <canvas id="stage" tabindex="0" role="application" aria-label="왁스를 입힌 말랑한 볼. 스페이스를 누르고 있으면 깨지고, 방향키로 돌립니다."></canvas>
 <header><h1>왁뿌볼</h1><p id="hint" role="status">소리가 나는 장난감이에요. 소리를 켜고 시작하세요.</p></header>
 <button id="start">볼 꺼내기</button>
-<div id="bar" role="group" aria-label="메뉴" hidden>
-<!-- id가 없는 버튼은 메뉴를 밀어 보는 테스트용이라 눌러도 아무 일이 없다 -->
+<div id="dial" role="group" aria-label="메뉴" hidden>
+<!-- id가 없는 버튼은 메뉴를 돌려 보는 테스트용이라 눌러도 아무 일이 없다 -->
 <button>새로고침</button><button id="fresh">새 볼</button><button id="mute">소리 끄기</button><button>슬라임</button><button>탕후루</button><button>더미1</button><button>더미2</button><button>더미3</button><button>더미4</button><button>더미5</button>
 </div>
+<button id="toggle" aria-controls="dial" hidden>닫기</button>
 <script type="module">
 import('./main.js').catch(e=>{console.error(e);document.getElementById('hint').textContent='이 기기에서는 3D 화면을 열 수 없어요. 다른 브라우저로 열어 보세요.';document.getElementById('start').hidden=true});
 </script>

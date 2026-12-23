@@ -1,0 +1,58 @@
+// 오른쪽 아래 구석을 축으로 도는 메뉴. 버튼은 끝없이 이어지고, 구석에는 네 개씩 보인다.
+const STEP = 22, TOP = 78;               // 버튼 사이 각도, 맨 위 버튼의 각도(0은 왼쪽, 90은 위)
+
+export function createDial(dial, toggle, calm) {
+  const items = [...dial.children], round = items.length * STEP;
+  let rot = 0, goal = 0, speed = 0, drag = null, moved = false, drawn;
+
+  function place() {
+    if (drawn === rot) return; drawn = rot;
+    const far = dial.offsetWidth - 52;
+    dial.style.setProperty('--rot', rot + 'deg');
+    items.forEach((b, i) => {
+      const a = ((TOP - i * STEP + rot - 45) % round + round * 1.5) % round - round / 2 + 45, t = a * Math.PI / 180;
+      b.style.transform = `translate(${-Math.cos(t) * far}px, ${-Math.sin(t) * far}px)`;
+      b.style.visibility = a > -9 && a < 99 ? '' : 'hidden';
+    });
+  }
+  const snap = r => Math.round(r / STEP) * STEP;
+  const angle = e => Math.atan2(innerHeight - e.clientY, innerWidth - e.clientX) * 180 / Math.PI;
+
+  dial.addEventListener('pointerdown', e => { if (drag) return; drag = { id: e.pointerId, a: angle(e), t: e.timeStamp, x: e.clientX, y: e.clientY }; moved = false; speed = 0; goal = rot; });
+  dial.addEventListener('pointermove', e => {
+    if (e.pointerId !== drag?.id) return;
+    if (!moved) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+      moved = true; dial.setPointerCapture(e.pointerId);
+    }
+    const a = angle(e), dt = Math.max(1, e.timeStamp - drag.t);
+    speed = speed * .6 + (a - drag.a) / dt * 1000 * .4;
+    rot = goal = rot + a - drag.a; drag.a = a; drag.t = e.timeStamp;
+  });
+  const drop = e => {
+    if (e.pointerId !== drag?.id) return;
+    if (e.timeStamp - drag.t > 80) speed = 0;   // 멈췄다 놓으면 더 돌지 않는다
+    goal = snap(rot + speed * .22); drag = null;
+  };
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, drop);
+  // 돌리다 놓은 버튼은 눌린 것이 아니다. detail이 0이면 키보드로 누른 것이다.
+  dial.addEventListener('click', e => { if (moved && e.detail) e.stopPropagation(); }, true);
+  dial.addEventListener('wheel', e => { e.preventDefault(); rot += (e.deltaY || e.deltaX) * .12; goal = snap(rot); }, { passive: false });
+  dial.addEventListener('keydown', e => {
+    const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key], i = items.indexOf(document.activeElement);
+    if (!d || i < 0) return;
+    e.preventDefault(); rot = goal = snap(goal) + d * STEP; place(); items[(i + d + items.length) % items.length].focus({ preventScroll: true });
+  });
+  toggle.addEventListener('click', () => show(dial.inert));
+  new ResizeObserver(() => { drawn = null; }).observe(dial);
+
+  function show(open) {
+    dial.inert = !open; dial.classList.toggle('shut', !open);
+    toggle.textContent = open ? '닫기' : '메뉴'; toggle.setAttribute('aria-expanded', open);
+  }
+  return {
+    show,
+    home() { rot = goal = 0; },          // 첫 버튼들이 보이는 자리로
+    step(dt) { if (!drag) rot = calm || Math.abs(goal - rot) < .05 ? goal : rot + (goal - rot) * (1 - Math.exp(-dt * 11)); place(); },
+  };
+}
