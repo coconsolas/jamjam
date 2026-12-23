@@ -1,22 +1,21 @@
-// 오른쪽 아래 구석을 축으로 도는 메뉴. 버튼은 끝없이 이어지고, 구석에는 네 개씩 보인다.
-const STEP = 22, TOP = 78;               // 버튼 사이 각도, 맨 위 버튼의 각도(0은 왼쪽, 90은 위)
+// 화면 아래 구석을 축으로 도는 메뉴. 누른 '메뉴' 버튼 쪽 구석에 뜬다. 버튼은 끝없이 이어지고 네 개씩 보인다.
+const STEP = 22, TOP = 78;               // 버튼 사이 각도, 맨 위 버튼의 각도(0은 화면 안쪽, 90은 위)
 
-export function createDial(dial, toggle, calm) {
+export function createDial(dial, openers, calm) {
   const items = [...dial.children], round = items.length * STEP;
-  let rot = 0, goal = 0, speed = 0, drag = null, moved = false, drawn;
+  let left = false, rot = 0, goal = 0, speed = 0, drag = null, moved = false, drawn;
 
   function place() {
     if (drawn === rot) return; drawn = rot;
     const far = dial.offsetWidth - 52;
-    dial.style.setProperty('--rot', rot + 'deg');
     items.forEach((b, i) => {
       const a = ((TOP - i * STEP + rot - 45) % round + round * 1.5) % round - round / 2 + 45, t = a * Math.PI / 180;
-      b.style.transform = `translate(${-Math.cos(t) * far}px, ${-Math.sin(t) * far}px)`;
+      b.style.transform = `translate(${(left ? 1 : -1) * Math.cos(t) * far}px, ${-Math.sin(t) * far}px)`;
       b.style.visibility = a > -9 && a < 99 ? '' : 'hidden';
     });
   }
   const snap = r => Math.round(r / STEP) * STEP;
-  const angle = e => Math.atan2(innerHeight - e.clientY, innerWidth - e.clientX) * 180 / Math.PI;
+  const angle = e => Math.atan2(innerHeight - e.clientY, left ? e.clientX : innerWidth - e.clientX) * 180 / Math.PI;
 
   dial.addEventListener('pointerdown', e => { if (drag) return; drag = { id: e.pointerId, a: angle(e), t: e.timeStamp, x: e.clientX, y: e.clientY }; moved = false; speed = 0; goal = rot; });
   dial.addEventListener('pointermove', e => {
@@ -43,15 +42,21 @@ export function createDial(dial, toggle, calm) {
     if (!d || i < 0) return;
     e.preventDefault(); rot = goal = snap(goal) + d * STEP; place(); items[(i + d + items.length) % items.length].focus({ preventScroll: true });
   });
-  toggle.addEventListener('click', () => show(dial.inert));
+  for (const o of openers) o.addEventListener('click', e => {
+    left = o.dataset.side === 'left'; drawn = null; dial.classList.toggle('left', left); show(o);
+    if (!e.detail) { place(); items.find(b => b.style.visibility !== 'hidden').focus({ preventScroll: true }); }   // 키보드로 열었을 때
+  });
+  // 메뉴 바깥을 만지면 닫는다. 그 터치는 막지 않으므로 볼은 바로 눌린다.
+  addEventListener('pointerdown', e => { if (!dial.contains(e.target)) show(null); }, true);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !dial.inert) { show(null); openers.find(o => (o.dataset.side === 'left') === left).focus(); } });
   new ResizeObserver(() => { drawn = null; }).observe(dial);
 
-  function show(open) {
-    dial.inert = !open; dial.classList.toggle('shut', !open);
-    toggle.textContent = open ? '닫기' : '메뉴'; toggle.setAttribute('aria-expanded', open);
+  function show(by) {                    // by: 누른 '메뉴' 버튼. null이면 닫는다
+    dial.inert = !by; dial.classList.toggle('shut', !by);
+    for (const o of openers) { o.classList.toggle('gone', o === by); o.setAttribute('aria-expanded', o === by); }
   }
+  show(null);
   return {
-    show,
     home() { rot = goal = 0; },          // 첫 버튼들이 보이는 자리로
     step(dt) { if (!drag) rot = calm || Math.abs(goal - rot) < .05 ? goal : rot + (goal - rot) * (1 - Math.exp(-dt * 11)); place(); },
   };

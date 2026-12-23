@@ -33,7 +33,7 @@ const skin = new THREE.Mesh(coreGeo.clone(), wax); skin.castShadow = skin.receiv
   for (let i = 0; i < p.count; i++) { d.fromArray(dirs, i * 3); const r = WAX_OUT * lump(d, n); p.setXYZ(i, d.x * r, d.y * r, d.z * r); normals.push(n.x, n.y, n.z); }
   skin.geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)); }
 
-const dial = createDial($('dial'), $('toggle'), calm);
+const dial = createDial($('dial'), [$('menuL'), $('menuR')], calm);
 let whole, ball, shell, sound, muted = false, dropY = 0, dropV = 0, bounced = 0;
 const m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
 
@@ -49,7 +49,7 @@ function newBall() {
   scene.add(shell);
   ball.quat.setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, 0));
   bounced = 0; dropV = 0; dropY = calm ? 0 : 2.6;
-  for (const id of ['fresh', 'toggle']) $(id).classList.remove('call');
+  for (const id of ['fresh', 'menuL', 'menuR']) $(id).classList.remove('call');
 }
 
 function shapeCore() {
@@ -71,7 +71,6 @@ function aim(x, y) {                     // 화면 좌표 → 볼 기준 방향.
   return hit && hit.sub(ball.pos).applyQuaternion(ball.quat.clone().invert()).normalize().clone();
 }
 function begin(id, dir, x, y) {
-  if (dir) dial.show(false);             // 볼을 만지면 메뉴는 비켜 준다
   presses.set(id, { x, y, dent: dir && ball.press(dir), side: x / innerWidth * 2 - 1 });
   if (dir && ball.bare) sound?.squish(x / innerWidth * 2 - 1);
 }
@@ -110,7 +109,7 @@ $('start').addEventListener('click', () => {
   const AC = window.AudioContext || window.webkitAudioContext;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   if (AC) { audio = new AC(); wake(); sound = createSound(audio); }
-  $('start').hidden = true; $('dial').hidden = $('toggle').hidden = false; dial.show(true); newBall(); stage.focus({ preventScroll: true });
+  $('start').hidden = true; for (const id of ['dial', 'menuL', 'menuR']) $(id).hidden = false; newBall(); stage.focus({ preventScroll: true });
   hint.textContent = '볼을 꾹 눌러 깨뜨려 보세요. 빈 곳을 끌면 볼이 돌아가요.';
 });
 $('fresh').addEventListener('click', () => { newBall(); hint.textContent = '새 볼이에요. 꾹 눌러 보세요.'; });
@@ -127,7 +126,7 @@ function hear() {
     if (e.type === 'crack' && cracks++ < 4) sound?.crack(e.size, e.x);
     if (e.type === 'fall' && cracks++ < 4) sound?.crack(.6, e.x);
     if (e.type === 'land' && lands++ < 3) sound?.land(e.speed, e.x);
-    if (e.type === 'bare') { hint.textContent = '다 깨졌어요. 말랑한 속도 눌러 보세요. 새 볼은 메뉴에 있어요.'; dial.home(); for (const id of ['fresh', 'toggle']) $(id).classList.add('call'); }
+    if (e.type === 'bare') { hint.textContent = '다 깨졌어요. 말랑한 속도 눌러 보세요. 새 볼은 메뉴에 있어요.'; dial.home(); for (const id of ['fresh', 'menuL', 'menuR']) $(id).classList.add('call'); }
   }
   ball.events.length = 0;
 }
