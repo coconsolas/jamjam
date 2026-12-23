@@ -1,4 +1,4 @@
-// 화면 아래 구석을 축으로 도는 메뉴. 누른 '메뉴' 버튼 쪽 구석에 뜬다. 버튼은 끝없이 이어지고 네 개씩 보인다.
+// 화면 아래 구석을 축으로 도는 메뉴. '메뉴' 버튼이 있는 쪽 구석에 뜬다. 버튼은 끝없이 이어지고 네 개씩 보인다.
 const STEP = 22, TOP = 78;               // 버튼 사이 각도, 맨 위 버튼의 각도(0은 화면 안쪽, 90은 위)
 
 export function createDial(dial, openers, calm) {
@@ -7,7 +7,7 @@ export function createDial(dial, openers, calm) {
 
   function place() {
     if (drawn === rot) return; drawn = rot;
-    const far = dial.offsetWidth - 52;
+    const far = dial.offsetWidth - 41;
     items.forEach((b, i) => {
       const a = ((TOP - i * STEP + rot - 45) % round + round * 1.5) % round - round / 2 + 45, t = a * Math.PI / 180;
       b.style.transform = `translate(${(left ? 1 : -1) * Math.cos(t) * far}px, ${-Math.sin(t) * far}px)`;
@@ -43,7 +43,8 @@ export function createDial(dial, openers, calm) {
     e.preventDefault(); rot = goal = snap(goal) + d * STEP; place(); items[(i + d + items.length) % items.length].focus({ preventScroll: true });
   });
   for (const o of openers) o.addEventListener('click', e => {
-    left = o.dataset.side === 'left'; drawn = null; dial.classList.toggle('left', left); show(o);
+    if ((o.dataset.side === 'left') !== left) return side(!left);   // 빈 구석을 누르면 '메뉴' 버튼만 옮겨 온다
+    show(o);
     if (!e.detail) { place(); items.find(b => b.style.visibility !== 'hidden').focus({ preventScroll: true }); }   // 키보드로 열었을 때
   });
   // 메뉴 바깥을 만지면 닫는다. 그 터치는 막지 않으므로 볼은 바로 눌린다.
@@ -51,11 +52,18 @@ export function createDial(dial, openers, calm) {
   addEventListener('keydown', e => { if (e.key === 'Escape' && !dial.inert) { show(null); openers.find(o => (o.dataset.side === 'left') === left).focus(); } });
   new ResizeObserver(() => { drawn = null; }).observe(dial);
 
+  function side(l) {
+    left = l; drawn = null; dial.classList.toggle('left', l);
+    for (const o of openers) {
+      const here = (o.dataset.side === 'left') === l;
+      o.classList.toggle('away', !here); o.setAttribute('aria-label', here ? '메뉴' : '메뉴 버튼을 이쪽으로 옮기기');
+    }
+  }
   function show(by) {                    // by: 누른 '메뉴' 버튼. null이면 닫는다
     dial.inert = !by; dial.classList.toggle('shut', !by);
     for (const o of openers) { o.classList.toggle('gone', o === by); o.setAttribute('aria-expanded', o === by); }
   }
-  show(null);
+  side(false); show(null);
   return {
     home() { rot = goal = 0; },          // 첫 버튼들이 보이는 자리로
     step(dt) { if (!drag) rot = calm || Math.abs(goal - rot) < .05 ? goal : rot + (goal - rot) * (1 - Math.exp(-dt * 11)); place(); },
