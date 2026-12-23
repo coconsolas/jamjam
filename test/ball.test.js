@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
-import { Ball, makeShards, WAX_OUT } from '../ball.js';
+import { Ball, makeShards, WAX } from '../ball.js';
 
 let n = 7; const rng = () => (n = n * 16807 % 2147483647) / 2147483647;
 
 test('왁스 조각이 볼 겉면을 빈틈없이 덮는다', () => {
   let area = 0, folded = 0; const a = new Vector3(), b = new Vector3(), c = new Vector3();
-  for (const { dir, geometry: g } of makeShards(260, rng)) {
+  for (const { dir, geometry: g } of makeShards(WAX, rng)) {
     const p = g.attributes.position, o = g.attributes.normal, i = g.index.array;
     for (let k = 0; k < i.length; k += 3) {
       if (new Vector3().fromBufferAttribute(o, i[k]).dot(dir) < .7) continue;   // 겉면만
@@ -16,11 +16,11 @@ test('왁스 조각이 볼 겉면을 빈틈없이 덮는다', () => {
     }
   }
   assert.ok(folded < .02 * area, `접힌 면 ${folded}`);   // 금이 들쭉날쭉해 아주 작은 접힘은 생긴다
-  assert.ok(Math.abs(area / (4 * Math.PI * WAX_OUT ** 2) - 1) < .03, `넓이 비율 ${area / 4 / Math.PI}`);
+  assert.ok(Math.abs(area / (4 * Math.PI * WAX.out ** 2) - 1) < .03, `넓이 비율 ${area / 4 / Math.PI}`);
 });
 
 test('누르면 그 자리만 깨지고, 떼면 멈춘다', () => {
-  const ball = new Ball(260, rng), dir = new Vector3(0, 0, 1), dent = ball.press(dir);
+  const ball = new Ball({}, rng), dir = new Vector3(0, 0, 1), dent = ball.press(dir);
   for (let i = 0; i < 60; i++) ball.step(1 / 60);
   assert.ok(ball.events.some(e => e.type === 'crack'));
   assert.ok(ball.shards.every(s => s.state === 0 || s.dir.z > .5));
@@ -30,7 +30,7 @@ test('누르면 그 자리만 깨지고, 떼면 멈춘다', () => {
 });
 
 test('골고루 누르면 다 깨지고 조각은 바닥에 멈춘다', () => {
-  const ball = new Ball(260, rng); let t = 0;
+  const ball = new Ball({}, rng); let t = 0;
   while (!ball.bare && t < 60) {
     const s = ball.shards.find(s => s.state < 2), d = ball.press(s.dir);
     for (let i = 0; i < 60; i++, t += 1 / 60) ball.step(1 / 60);

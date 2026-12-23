@@ -1,0 +1,259 @@
+// 장난감 네 가지. 모두 같은 약속을 지킨다:
+// name, hint, view{y, half, wide} 볼 높이와 필요한 반높이, 너비(왁뿌볼이 1), press(ray, x) → 손짓{move, end} 또는 null,
+// turn(dx, dy), at() 키보드로 누를 자리, lift(y) 떨어지는 동안의 높이, land(n), step(dt), dispose()
+import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/BufferGeometryUtils.js';
+import { Ball, Soft, WAX, FLOOR } from './ball.js';
+import { Slime } from './slime.js';
+
+const { Vector3, Quaternion, Matrix4, Mesh, Color } = THREE;
+const phys = o => new THREE.MeshPhysicalMaterial(o);
+const MAT = {
+  wax: phys({ color: '#ffe3dc', roughness: .32, clearcoat: .8, clearcoatRoughness: .2, shadowSide: THREE.FrontSide, emissive: '#ff9c8e', emissiveIntensity: .07 }),
+  jam: phys({ color: '#d30f3c', roughness: .3, clearcoat: .8, clearcoatRoughness: .18 }),
+  pig: phys({ vertexColors: true, roughness: .55, clearcoat: .25, clearcoatRoughness: .45, sheen: .6, sheenColor: '#ffd9e0', sheenRoughness: .5 }),
+  dark: phys({ color: '#3a0f1c', roughness: .15, clearcoat: 1 }),
+  slime: phys({ color: '#18a9e0', roughness: .12, clearcoat: 1, clearcoatRoughness: .05, emissive: '#0a86d8', emissiveIntensity: .22 }),
+  bead: phys({ roughness: .35, clearcoat: .6 }),
+  berry: phys({ vertexColors: true, roughness: .35, clearcoat: .5 }),
+  seed: phys({ color: '#ffd774', roughness: .5 }),
+  grape: phys({ color: '#8fb83a', roughness: .22, clearcoat: .7, emissive: '#7a9a20', emissiveIntensity: .15 }),
+  orange: phys({ color: '#ff8412', roughness: .5, clearcoat: .3 }),
+  wood: phys({ color: '#d9a25c', roughness: .7 }),
+  sugar: phys({ color: '#fff4ea', roughness: .04, transparent: true, opacity: .05, depthWrite: false, envMapIntensity: 1.6 }),
+};
+// 설탕은 속이 비치지만 빛나는 자리는 또렷해야 유리처럼 보인다
+MAT.sugar.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp(diffuseColor.a + max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)) * 1.1, 0., 1.);\n#include <opaque_fragment>'); };
+
+const ico = detail => { const g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); return mergeVertices(g); };
+const v = new Vector3(), n = new Vector3(), m4 = new Matrix4(), ONE = new Vector3(1, 1, 1), Z = new Vector3(0, 0, 1);
+const bump = (d, x, y, z, w) => Math.exp(-(1 - (d.x * x + d.y * y + d.z * z) / Math.hypot(x, y, z)) / w);
+// 방향마다 반지름을 주는 함수 f로 모양을 만든다. 법선은 옆을 조금 재 보고 구한다.
+const shaped = f => (d, normal) => {
+  const r = f(d), u = new Vector3(Math.abs(d.x) < .9 ? 1 : 0, Math.abs(d.x) < .9 ? 0 : 1, 0).cross(d).normalize(), w = new Vector3().crossVectors(d, u), e = .01, p = new Vector3();
+  const gu = (f(p.copy(d).addScaledVector(u, e).normalize()) - r) / e / r, gw = (f(p.copy(d).addScaledVector(w, e).normalize()) - r) / e / r;
+  normal.copy(d).addScaledVector(u, -gu).addScaledVector(w, -gw).normalize();
+  return r;
+};
+
+// 방향별 반지름(rest)에 눌린 자국을 더해 그리는 말랑한 겉모습
+class Lump {
+  constructor(soft, f, mat, detail, tint) {
+    this.soft = soft; this.f = f;
+    const g = ico(detail), p = g.attributes.position;
+    this.dirs = Float32Array.from(p.array); this.rest = new Float32Array(p.count);
+    const c = tint && new Float32Array(p.count * 3), col = new Color();
+    for (let i = 0; i < p.count; i++) { v.fromArray(this.dirs, i * 3); this.rest[i] = f(v); if (tint) tint(v, col).toArray(c, i * 3); }
+    if (tint) { g.setAttribute('color', new THREE.BufferAttribute(c, 3)); this.tone = c.slice(); }
+    this.mesh = new Mesh(g, mat); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
+    this.draw(true);
+  }
+  draw(force) {
+    const busy = this.soft.dents.length > 0;
+    if (!busy && !this.busy && !force) return; this.busy = busy;   // 가만히 있으면 다시 그리지 않는다
+    const g = this.mesh.geometry, p = g.attributes.position.array, c = g.attributes.color?.array;
+    for (let i = 0, k = 0; i < p.length; i += 3, k++) {
+      v.fromArray(this.dirs, i); const push = this.soft.radial(v), r = this.rest[k] + push;
+      if (c) { const s = 1 + 1.1 * Math.min(0, push); c[i] = this.tone[i] * (s + 1) / 2; c[i + 1] = this.tone[i + 1] * s; c[i + 2] = this.tone[i + 2] * s; }   // 움푹한 곳은 그늘진다
+      p[i] = v.x * r; p[i + 1] = v.y * r; p[i + 2] = v.z * r;
+    }
+    g.attributes.position.needsUpdate = true; if (c) g.attributes.color.needsUpdate = true; g.computeVertexNormals();
+  }
+  spot(d, sink = 0) { return n.copy(d).multiplyScalar(this.f(d) + this.soft.radial(d) - sink); }   // 겉면 위의 점
+}
+
+// 껍질을 입힌 볼 하나: 속(Lump) + 조각들 + 깨지기 전의 이음새 없는 겉면
+class Coated {
+  constructor(parent, opts, { flesh, mat, tint, coat, size = 1, y = 0, detail = 26 }) {
+    this.size = size; this.y = y; this.whole = true;
+    this.root = new THREE.Group(); this.root.position.y = y; this.root.scale.setScalar(size); parent.add(this.root);
+    this.ball = new Ball(opts);
+    const o = this.ball.o;
+    this.flesh = new Lump(this.ball, flesh, mat, detail, tint);
+    const g = ico(detail), p = g.attributes.position, normals = [];
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); const r = o.out * o.shape(v, n); p.setXYZ(i, v.x * r, v.y * r, v.z * r); normals.push(n.x, n.y, n.z); }
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    this.skin = new Mesh(g, coat);
+    const geos = this.ball.shards.map(s => s.geometry), sum = f => geos.reduce((a, g) => a + f(g), 0);
+    this.shell = new THREE.BatchedMesh(geos.length, sum(g => g.attributes.position.count), sum(g => g.index.count), coat);
+    this.shell.perObjectFrustumCulled = this.shell.frustumCulled = false; this.shell.sortObjects = coat.transparent;
+    this.shell.castShadow = this.shell.receiveShadow = this.skin.castShadow = this.skin.receiveShadow = !coat.transparent;
+    this.ball.shards.forEach(s => { s.id = this.shell.addInstance(this.shell.addGeometry(s.geometry)); s.geometry.dispose(); });
+    this.root.add(this.flesh.mesh, this.skin, this.shell);
+  }
+  hit(ray) {
+    const c = new Vector3(0, this.y + this.ball.pos.y * this.size, 0), p = ray.intersectSphere(new THREE.Sphere(c, this.size), new Vector3());
+    return p && { far: p.distanceTo(ray.origin), dir: p.sub(c).applyQuaternion(this.ball.quat.clone().invert()).normalize() };
+  }
+  step(dt) {
+    const b = this.ball; b.step(dt);
+    if (b.events.some(e => e.type === 'crack')) this.whole = false;
+    this.skin.visible = this.whole; this.shell.visible = !this.whole;
+    for (const o of [this.flesh.mesh, this.skin]) { o.position.copy(b.pos); o.quaternion.copy(b.quat); }
+    this.flesh.draw();
+    if (!this.whole) for (const s of b.shards) if (!s.done) { this.shell.setMatrixAt(s.id, m4.compose(s.pos, s.quat, ONE)); s.done = s.rest; }
+  }
+  dispose() { this.shell.dispose(); this.skin.geometry.dispose(); this.flesh.mesh.geometry.dispose(); }
+}
+
+// 한 프레임에 소리가 몰리면 찢어지므로 몇 개만 울린다
+function ring(ball, crack, land, say) {
+  let cracks = 0, lands = 0, bare = false;
+  for (const e of ball.events) {
+    if (e.type === 'crack' && cracks++ < 4) say(crack, e.size, e.x);
+    if (e.type === 'fall' && cracks++ < 4) say(crack, .6, e.x);
+    if (e.type === 'land' && lands++ < 3) say(land, e.speed, e.x);
+    if (e.type === 'bare') bare = true;
+  }
+  ball.events.length = 0; return bare;
+}
+function touchBall(c, dir, x, say) {
+  const dent = c.ball.press(dir), wet = c.ball.bare;
+  if (wet) say('squish', x);
+  return {
+    move(ray) { const h = c.hit(ray); if (h) dent.dir.lerp(h.dir, .5).normalize(); },
+    end() { dent.held = false; if (c.ball.bare) say('release', x); },
+  };
+}
+const spin = (q, dx, dy) => q.premultiply(new Quaternion().setFromEuler(new THREE.Euler(dy, dx, 0)));
+
+export function waxBall(root, say, done) {
+  const c = new Coated(root, {}, { flesh: () => WAX.core, mat: MAT.jam, coat: MAT.wax });
+  c.ball.quat.setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, 0));
+  return {
+    name: '왁뿌볼', hint: '볼을 꾹 눌러 깨뜨려 보세요. 빈 곳을 끌면 볼이 돌아가요.', view: { y: -.12, half: 1.2 },
+    press(ray, x) { const h = c.hit(ray); return h && touchBall(c, h.dir, x, say); },
+    turn: (dx, dy) => spin(c.ball.quat, dx, dy), at: () => new Vector3(0, c.ball.pos.y, 0),
+    lift(y) { c.ball.pos.y = y; }, land() { say('thud'); },
+    step(dt) { c.step(dt); if (ring(c.ball, 'crack', 'land', say)) done('다 깨졌어요. 말랑한 속도 눌러 보세요. 새 볼은 메뉴에 있어요.'); },
+    dispose() { c.dispose(); }, parts: [c.ball],
+  };
+}
+
+export function squishy(root, say) {
+  // 납작하게 앉은 아기 돼지. 귀와 코는 반지름을 부풀려 만든다.
+  const base = d => 1 / Math.sqrt((d.x / 1.12) ** 2 + (d.y / (d.y > 0 ? .86 : .7)) ** 2 + (d.z / 1.02) ** 2);
+  const f = d => base(d) + .24 * bump(d, .56, .8, .16, .016) + .24 * bump(d, -.56, .8, .16, .016) + .13 * Math.min(1, 1.5 * bump(d, 0, .1, 1, .022));
+  const soft = new Soft({ depth: .46, back: [15, 11], wide: .16 });
+  const pink = new Color('#ff9db0'), deep = new Color('#ff6f8d');
+  const lump = new Lump(soft, f, MAT.pig, 34, (d, c) => c.copy(pink).lerp(deep, Math.min(1, .9 * bump(d, .62, -.02, .8, .012) + .9 * bump(d, -.62, -.02, .8, .012) + .75 * Math.min(1, 1.6 * bump(d, 0, .1, 1, .012)) + .7 * bump(d, .5, .72, .34, .008) + .7 * bump(d, -.5, .72, .34, .008))));
+  const body = lump.mesh; root.add(body);
+  const ball = new THREE.SphereGeometry(1, 20, 14), face = [[.34, .3, .9, .062, .075, .03], [-.34, .3, .9, .062, .075, .03], [.075, .105, 1, .026, .042, .02], [-.075, .105, 1, .026, .042, .02]].map(([x, y, z, a, b, c]) => {
+    const m = new Mesh(ball, MAT.dark); m.scale.set(a, b, c); body.add(m); return { m, d: new Vector3(x, y, z).normalize() };
+  });
+  const rideFace = () => { for (const { m, d } of face) { m.position.copy(lump.spot(d, -.004)); m.quaternion.setFromUnitVectors(Z, d); } };
+  const caster = new THREE.Raycaster(); let low = FLOOR + .7, wob = 0, wobV = 0, moved = 0;
+  body.position.y = low; rideFace(); body.geometry.boundingSphere = new THREE.Sphere(new Vector3(), 2);
+  const hit = ray => { body.updateMatrixWorld(); caster.ray.copy(ray); const h = caster.intersectObject(body, false)[0]; return h && body.worldToLocal(h.point).normalize(); };
+  return {
+    name: '말랑이', hint: '꾹 눌렀다 떼 보세요. 천천히 부풀어 돌아와요.', view: { y: -.12, half: 1.2 },
+    press(ray, x) {
+      const d = hit(ray); if (!d) return null;
+      const dent = soft.press(d); say('puff', x);
+      return {
+        move(ray) { const to = hit(ray); if (!to) return; moved += to.distanceTo(dent.dir); dent.dir.lerp(to, .5).normalize(); if (moved > .22) { moved = 0; say('rub', x); } },
+        end() { dent.held = false; say('sigh', x, dent.depth); },
+      };
+    },
+    turn(dx) { body.rotation.y += dx; }, at: () => new Vector3(0, low, 0),
+    lift(y) { body.position.y = low + y; }, land(k) { wobV = -3.2 / (k + 1); say('puff', 0); },
+    step(dt) {
+      soft.spring(dt); lump.draw(); rideFace();
+      wobV += (-wob * 190 - wobV * 9) * dt; wob += wobV * dt;          // 바닥에 닿으면 출렁인다
+      body.scale.set(1 - wob * .5, 1 + wob, 1 - wob * .5);
+      if (body.position.y <= low + .001) body.position.y = low + wob * .7;
+    },
+    dispose() { body.geometry.dispose(); ball.dispose(); }, soft,
+  };
+}
+
+export function slime(root, say) {
+  const g = ico(30), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); const a = Math.atan2(v.z, v.x), lobe = 1 + .07 * Math.sin(3 * a + .6) + .045 * Math.sin(5 * a + 2);
+    p.setXYZ(i, v.x * 1.16 * lobe, FLOOR + .17 + (v.y > 0 ? v.y * .72 : v.y * .165), v.z * 1.05 * lobe);
+  }
+  g.computeVertexNormals(); g.boundingSphere = new THREE.Sphere(new Vector3(), 5);
+  const rest = Float32Array.from(p.array), goo = new Slime(rest, g.index.array);
+  const body = new Mesh(g, MAT.slime); body.castShadow = body.receiveShadow = true; body.frustumCulled = false; root.add(body);
+  // 겉에 박힌 알갱이. 슬라임을 따라 움직인다.
+  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(.036, 12, 8), MAT.bead, 90), stuck = [];
+  while (stuck.length < beads.count) { const i = Math.floor(Math.random() * p.count); if (rest[i * 3 + 1] > FLOOR + .2) stuck.push(i); }
+  const colors = ['#ffffff', '#ff5c86', '#ffe14d'].map(c => new Color(c)); stuck.forEach((_, k) => beads.setColorAt(k, colors[k % 3]));
+  beads.castShadow = true; beads.frustumCulled = false; body.add(beads);
+  function draw() {
+    const a = p.array; for (let i = 0; i < a.length; i++) a[i] = rest[i] + goo.off[i];
+    p.needsUpdate = true; g.computeVertexNormals(); const nn = g.attributes.normal;
+    stuck.forEach((i, k) => beads.setMatrixAt(k, m4.makeTranslation(a[i * 3] - nn.getX(i) * .008, a[i * 3 + 1] - nn.getY(i) * .008, a[i * 3 + 2] - nn.getZ(i) * .008)));
+    beads.instanceMatrix.needsUpdate = true;
+  }
+  draw();
+  const caster = new THREE.Raycaster(); let wob = 0, wobV = 0, asleep = false;
+  return {
+    name: '슬라임', hint: '누른 채로 끌어서 쭉 늘려 보세요.', view: { y: -.3, half: 1.2 },
+    press(ray, x) {
+      body.updateMatrixWorld(); caster.ray.copy(ray); const h = caster.intersectObject(body, false)[0]; if (!h) return null;
+      const start = body.worldToLocal(h.point.clone()), plane = new THREE.Plane().setFromNormalAndCoplanarPoint(ray.direction.clone().negate(), h.point);
+      const push = body.worldToLocal(h.point.clone().addScaledVector(ray.direction, .3)).sub(start), hold = goo.grab(h.face.a, push.toArray());
+      let last = start.clone(), run = 0; say('goo', x, 1);
+      return {
+        move(ray) {
+          if (hold.torn) return;
+          const q = ray.intersectPlane(plane, new Vector3()); if (!q) return; body.worldToLocal(q);
+          run += q.distanceTo(last); last.copy(q);
+          if (run > .16) { say('stick', x, run); run = 0; }
+          q.sub(start); if (goo.pull(hold, push.clone().multiplyScalar(Math.max(0, 1 - q.length() * 2)).add(q).toArray())) say('snap', x);
+        },
+        end() { if (!hold.torn) { goo.free(hold); say('goo', x, .5); } },
+      };
+    },
+    turn(dx) { body.rotation.y += dx; }, at: () => new Vector3(0, -.6, 0),
+    lift(y) { body.position.y = y; }, land(k) { wobV = -4 / (k + 1); say('goo', 0, 1); },
+    step(dt) {
+      goo.step(dt); if (!goo.still || !asleep) draw(); asleep = goo.still;
+      wobV += (-wob * 120 - wobV * 7) * dt; wob += wobV * dt;
+      body.scale.set(1 - wob * .4, 1 + wob, 1 - wob * .4); if (body.position.y < .001) body.position.y = wob;   // 바닥(-1)을 붙잡은 채 눌린다
+    },
+    dispose() { g.dispose(); beads.geometry.dispose(); beads.dispose(); }, goo,
+  };
+}
+
+export function tanghulu(root, say, done) {
+  const R = .45, list = [
+    // 위에서부터 딸기, 샤인머스캣, 귤. coat는 설탕 껍질, flesh는 과일 모양
+    { y: 1.28, mat: MAT.berry, coat: d => 1 - .17 * d.y ** 2 * (d.y > 0 ? 0 : 1) + .16 * bump(d, 0, 1, 0, .12) - .1 * Math.max(0, d.y) * (1 - d.y), tint: (d, c) => c.set('#e0132f').lerp(new Color('#ffb59a'), Math.max(0, -d.y - .72) * 2.2) },
+    { y: .42, mat: MAT.grape, coat: d => 1 / Math.sqrt((d.x / .97) ** 2 + (d.y / 1.03) ** 2 + (d.z / .97) ** 2) },
+    { y: -.42, mat: MAT.orange, coat: d => 1 / Math.sqrt(d.x ** 2 + (d.y / .92) ** 2 + d.z ** 2), ribs: d => .07 * (1 - Math.sqrt(Math.abs(Math.sin(4.5 * Math.atan2(d.z, d.x))))) * Math.sqrt(Math.max(0, 1 - d.y * d.y)) },
+  ];
+  const fruits = list.map(({ y, mat, coat, tint, ribs }) => new Coated(root, {
+    count: 64, out: 1.02, in: .965, core: .955, shape: shaped(coat), dent: .05, reach: [.1, 1.7], crackAt: [.06, .2], fallAt: [.4, .8],
+    floor: (FLOOR - y) / R, gravity: 9 / R, sink: false, blocks: list.filter(o => o.y !== y).map(o => ({ c: new Vector3(0, (o.y - y) / R, 0), r: 1.04 })),
+  }, { flesh: d => .955 * coat(d) - (ribs ? ribs(d) : 0), mat, tint, coat: MAT.sugar, size: R, y, detail: 20 }));
+  const berry = fruits[0], N = 80, seeds = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), MAT.seed, N), small = new Vector3(.026, .045, .014);
+  const spots = Array.from({ length: N }, (_, i) => { const y = .93 - 1.55 * i / N, r = Math.sqrt(1 - y * y), a = i * 2.39996; return new Vector3(r * Math.cos(a), y, r * Math.sin(a)); });
+  berry.flesh.mesh.add(seeds);
+  const plant = () => { spots.forEach((d, i) => seeds.setMatrixAt(i, m4.compose(berry.flesh.spot(d, .002), new Quaternion().setFromUnitVectors(Z, d), small))); seeds.instanceMatrix.needsUpdate = true; };
+  plant();
+  const wood = new THREE.CylinderGeometry(.036, .036, 3.0, 14), tip = new THREE.ConeGeometry(.036, .16, 14), stick = new THREE.Group();
+  for (const [g, y] of [[wood, .45], [tip, 2.03]]) { const m = new Mesh(g, MAT.wood); m.position.y = y; m.castShadow = true; stick.add(m); }
+  root.add(stick);
+  let left = fruits.length, aim = 1;
+  return {
+    name: '탕후루', hint: '과일을 하나씩 꾹 눌러 설탕을 깨 보세요. 옆으로 끌면 돌아가요.', view: { y: .55, half: 1.72, wide: .7 },
+    press(ray, x) {
+      const [best] = fruits.map(c => ({ c, h: c.hit(ray) })).filter(o => o.h).sort((a, b) => a.h.far - b.h.far);
+      return best ? touchBall(best.c, best.h.dir, x, say) : null;
+    },
+    turn(dx, dy) {                        // 꼬치는 옆으로만 돈다. 키보드 위아래는 누를 과일을 고른다
+      for (const c of fruits) spin(c.ball.quat, dx, 0);
+      if (!dx && dy) aim = Math.max(0, Math.min(2, aim + Math.sign(dy)));
+    },
+    at: () => new Vector3(0, list[aim].y, 0),
+    lift(y) { stick.position.y = y; for (const c of fruits) c.ball.pos.y = y / R; }, land() { say('thud'); },
+    step(dt) {
+      for (const c of fruits) { c.step(dt); if (ring(c.ball, 'glass', 'chip', say) && !--left) done('다 깨졌어요. 메뉴에서 탕후루를 누르면 새로 나와요.'); }
+      if (berry.flesh.busy || berry.ball.dents.length) plant();
+    },
+    dispose() { fruits.forEach(c => c.dispose()); for (const g of [wood, tip, seeds.geometry]) g.dispose(); seeds.dispose(); }, parts: fruits.map(c => c.ball),
+  };
+}

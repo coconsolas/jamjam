@@ -35,6 +35,36 @@ export function createSound(ctx) {
     },
     land(speed = 1, x = 0) { grain(ctx.currentTime, { f: R(4200, 7500), q: 5, dur: .045, gain: Math.min(7, speed * 2.2), pan: x * .4 }); },
     thud() { const t = ctx.currentTime; tone(t, 150, 55, .2, 2); grain(t, { type: 'lowpass', f: 900, to: 200, dur: .1, gain: 2.5 }); },
+    glass(size = 1, x = 0) {             // 설탕 껍질: 왁스보다 높고 유리처럼 울린다
+      const t = ctx.currentTime + R(0, .03), pan = x * .5;
+      grain(t, { f: R(5200, 9000), q: 1.2, dur: R(.02, .04) * size, gain: R(2, 3.6), pan });
+      for (let i = 0, u = t; i < 3; i++) grain(u += R(.004, .02), { f: R(6000, 11000), q: 4, dur: R(.01, .03), gain: R(1, 2.6), pan });
+      for (let i = 0; i < 2; i++) { const f = R(2600, 5200) / size; tone(t + R(0, .012), f, f * .985, R(.05, .11), R(.05, .11)); }
+    },
+    chip(speed = 1, x = 0) { const f = R(4200, 7600), t = ctx.currentTime; tone(t, f, f * .99, .05, Math.min(.09, speed * .02)); grain(t, { f, q: 6, dur: .03, gain: Math.min(4, speed), pan: x * .4 }); },
+    puff(x = 0) {                        // 말랑이를 누를 때: 공기가 빠지는 '푸욱'
+      const t = ctx.currentTime, pan = x * .4;
+      grain(t, { type: 'lowpass', f: 1100, to: 260, q: .8, dur: .42, gain: 1.5, pan, attack: .04 }); tone(t, 130, 62, .24, .7);
+    },
+    rub(x = 0) { grain(ctx.currentTime, { f: R(500, 900), to: R(300, 500), q: 3, dur: .16, gain: 2.4, pan: x * .4, attack: .03 }); },
+    sigh(x = 0, depth = .4) {            // 뗄 때: 깊이 눌렀을수록 길게 '스으'
+      grain(ctx.currentTime, { f: 420, to: 1500, q: 1.4, dur: .35 + depth * 1.4, gain: 1.1, pan: x * .4, attack: .12 });
+    },
+    goo(x = 0, force = 1) {              // 슬라임을 누르거나 놓을 때: '찔꺽'
+      const t = ctx.currentTime, pan = x * .4;
+      grain(t, { f: 340, to: 1300, q: 6, dur: .2, gain: 7 * force, pan, attack: .02 }); grain(t + .07, { f: 1500, to: 480, q: 6, dur: .18, gain: 6 * force, pan, attack: .012 });
+      for (let i = 0; i < 5; i++) grain(t + R(.02, .22), { f: R(1400, 3600), q: 9, dur: .025, gain: R(2, 5) * force, pan });
+      tone(t, 150, 70, .16, .6 * force);
+    },
+    stick(x = 0, speed = .2) {           // 늘어나는 동안: 끈적한 소리와 알갱이 부딪는 소리. 빨리 끌수록 높고 크다
+      const t = ctx.currentTime, k = Math.min(2, .7 + speed * 2), pan = x * .4;
+      grain(t, { f: R(700, 1100) * k, to: R(1300, 2100) * k, q: 8, dur: .09, gain: 3.4 * k, pan, attack: .008 });
+      for (let i = 0; i < 2; i++) grain(t + R(0, .07), { f: R(3800, 6500), q: 5, dur: .02, gain: R(.8, 2), pan });
+    },
+    snap(x = 0) {                        // 끊어질 때: '쫙'
+      const t = ctx.currentTime;
+      grain(t, { f: 2600, to: 600, q: 1.5, dur: .12, gain: 4, pan: x * .4 }); tone(t, 480, 110, .13, .9);
+    },
     squish(x = 0) {                      // 말랑한 속을 누를 때: 젖은 '쭈욱'
       const t = ctx.currentTime, pan = x * .4;
       grain(t, { f: R(420, 560), to: R(1100, 1500), q: 4, dur: .4, gain: 8, pan, attack: .03 });
