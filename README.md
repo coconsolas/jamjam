@@ -2,6 +2,7 @@
 
 로그인 없이 링크만 열면 만지고 소리를 듣는 3D 장난감 페이지. 서버와 데이터베이스는 없다.
 
+- 공개 주소: https://coconsolas.github.io/jamjam/ (`main`의 내용이 그대로 올라간다)
 - 실행: `npm start` 후 http://localhost:5173
 - 검사: `npm test` (설치 없이 돌아간다)
 - `ball.js` 모양과 깨지는 규칙, `sound.js` 소리 합성, `main.js` 화면과 조작, `vendor/` three.js 0.188.0 사본
