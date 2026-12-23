@@ -18,8 +18,10 @@ h1{margin:0;font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:400;colo
 p{margin:6px 0 0;max-width:22em;word-break:keep-all}
 button{font:inherit;min-height:52px;padding:10px 26px;border:0;border-radius:26px;background:var(--milk);color:var(--ink);cursor:pointer}
 button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
-#bar{position:absolute;inset:auto 0 24px;display:flex;justify-content:center;gap:12px;pointer-events:none}
-#bar button{pointer-events:auto}
+#bar{position:absolute;inset:auto 0 16px;display:flex;justify-content:safe center;gap:12px;padding:8px 24px;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:none}
+#bar::-webkit-scrollbar{display:none}
+#bar button{flex:none}
+#bar button:active{transform:scale(.95)}
 #start{position:absolute;inset:auto 0 32px;width:max-content;margin:auto;font-size:22px;min-height:64px;padding:12px 36px;border-radius:32px}
 #start,.call{background:var(--jam)!important;color:#fff!important}
 [hidden]{display:none!important}
@@ -30,7 +32,10 @@ button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
 <canvas id="stage" tabindex="0" role="application" aria-label="왁스를 입힌 말랑한 볼. 스페이스를 누르고 있으면 깨지고, 방향키로 돌립니다."></canvas>
 <header><h1>왁뿌볼</h1><p id="hint" role="status">소리가 나는 장난감이에요. 소리를 켜고 시작하세요.</p></header>
 <button id="start">볼 꺼내기</button>
-<div id="bar" hidden><button id="fresh">새 볼</button><button id="mute">소리 끄기</button></div>
+<div id="bar" role="group" aria-label="메뉴" hidden>
+<!-- id가 없는 버튼은 메뉴를 밀어 보는 테스트용이라 눌러도 아무 일이 없다 -->
+<button>새로고침</button><button id="fresh">새 볼</button><button id="mute">소리 끄기</button><button>슬라임</button><button>탕후루</button><button>더미1</button><button>더미2</button><button>더미3</button><button>더미4</button><button>더미5</button>
+</div>
 <script type="module">
 import('./main.js').catch(e=>{console.error(e);document.getElementById('hint').textContent='이 기기에서는 3D 화면을 열 수 없어요. 다른 브라우저로 열어 보세요.';document.getElementById('start').hidden=true});
 </script>

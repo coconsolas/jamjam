@@ -116,6 +116,16 @@ $('mute').addEventListener('click', () => {
   $('mute').textContent = muted ? '소리 켜기' : '소리 끄기';
 });
 
+// 손가락으로는 브라우저가 알아서 밀어 준다. 마우스로 끌 때만 직접 민다.
+const bar = $('bar'); let drag = null;
+bar.addEventListener('pointerdown', e => { drag = e.pointerType === 'mouse' && e.button === 0 ? { x: e.clientX, from: bar.scrollLeft, moved: false } : null; });
+addEventListener('pointermove', e => {
+  if (!drag || !e.buttons) return;
+  if (Math.abs(e.clientX - drag.x) > 5) drag.moved = true;
+  if (drag.moved) bar.scrollLeft = drag.from - (e.clientX - drag.x);
+});
+bar.addEventListener('click', e => { if (drag?.moved) e.stopPropagation(); drag = null; }, true);   // 끌다가 놓은 버튼은 눌린 것이 아니다
+
 // 매 프레임 -------------------------------------------------------------
 function hear() {
   let cracks = 0, lands = 0;             // 한 프레임에 몰리면 찢어지므로 몇 개만 울린다
