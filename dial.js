@@ -65,7 +65,7 @@ export function createDial(dial, openers, calm) {
   }
   side(false); show(null);
   return {
-    home() { rot = goal = 0; },          // 첫 버튼들이 보이는 자리로
+    show(b) { rot = goal = (items.indexOf(b) - 1) * STEP; },   // 이 버튼이 보이는 자리로
     step(dt) { if (!drag) rot = calm || Math.abs(goal - rot) < .05 ? goal : rot + (goal - rot) * (1 - Math.exp(-dt * 11)); place(); },
   };
 }
