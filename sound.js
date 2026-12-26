@@ -63,6 +63,15 @@ export function createSound(ctx) {
       grain(t, { type: 'lowpass', f: 2200, to: 500, dur: .035, gain: 4.5 * force, pan: x * .4 }); grain(t, { f: 1900 * k, q: 2, dur: .018, gain: 2 * force, pan: x * .4 });
       tone(t, 270 * k, 160, .045, 1 * force);
     },
+    bump(x = 0) {                        // 갈축이 걸릴 때: 딸깍보다 훨씬 작고 둔한 '도'
+      const t = ctx.currentTime, k = R(.95, 1.05);
+      grain(t, { f: 1500 * k, q: 2, dur: .016, gain: 8, pan: x * .4 }); tone(t, 620 * k, 480 * k, .02, .6);
+    },
+    thock(x = 0, force = 1) {            // 적축, 갈축이 바닥에 닿을 때: 딸깍 없이 낮고 둥근 '톡'
+      const t = ctx.currentTime, k = R(.95, 1.05);
+      grain(t, { type: 'lowpass', f: 1500, to: 300, dur: .045, gain: 5 * force, pan: x * .4 }); grain(t, { f: 1050 * k, q: 2.5, dur: .022, gain: 2.4 * force, pan: x * .4 });
+      tone(t, 215 * k, 125, .06, 1.3 * force);
+    },
     puff(x = 0) {                        // 말랑이를 누를 때: 공기가 빠지는 '푸욱'
       const t = ctx.currentTime, pan = x * .4;
       grain(t, { type: 'lowpass', f: 1100, to: 260, q: .8, dur: .42, gain: 1.5, pan, attack: .04 }); tone(t, 130, 62, .24, .7);

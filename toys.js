@@ -1,4 +1,4 @@
-// 장난감 여덟 가지. 모두 같은 약속을 지킨다:
+// 장난감 열 가지. 모두 같은 약속을 지킨다:
 // name, hint, view{y, half, wide, high} 볼 높이와 필요한 반높이, 너비(왁뿌볼이 1), 내려다보는 정도, press(ray, x) → 손짓{move, end} 또는 null,
 // turn(dx, dy), at() 키보드로 누를 자리, lift(y) 떨어지는 동안의 높이, land(n), step(dt), dispose()
 import * as THREE from 'three';
@@ -27,6 +27,8 @@ const MAT = {
   blue: phys({ color: '#1d74e8', roughness: .3, clearcoat: .5 }),
   cap: phys({ color: '#fff3e2', roughness: .55, clearcoat: .15 }),
   red: phys({ color: '#e0274f', roughness: .5, clearcoat: .15 }),
+  brown: phys({ color: '#8f5a36', roughness: .45, clearcoat: .3 }),
+  caramel: phys({ color: '#e0935a', roughness: .5, clearcoat: .15 }),
   white: phys({ color: '#f6f8ff', roughness: .4 }),
   metal: phys({ color: '#f0b95a', roughness: .25, metalness: 1 }),
   clear: phys({ color: '#f4f8ff', roughness: .06, transparent: true, opacity: .34, depthWrite: false, envMapIntensity: 1.4 }),
@@ -349,19 +351,25 @@ export function tanghulu(root, say, done) {
   };
 }
 
-// 청축이 눌리는 규칙. 반쯤 눌리면 안쪽 부품이 툭 떨어지며 '딸깍'하고, 뗄 때 되돌아가며 한 번 더 난다. 톡 쳐도 끝까지 눌린다.
+// 축이 눌리는 규칙. 톡 쳐도 끝까지 눌린다.
+// slow: 반쯤에서 걸리는 정도(20이면 안 걸린다), down, up: 그 자리를 지날 때와 되돌아올 때의 소리, end: 끝에 닿는 소리와 세기
+const SWITCH = {
+  blue: { slow: 9, down: 'click', up: 'unclick', end: ['bottom', 1] },   // 청축: 안쪽 부품이 툭 떨어지며 딸깍
+  brown: { slow: 11, down: 'bump', end: ['thock', 1.15] },   // 갈축: 살짝 걸리기만 한다
+  red: { slow: 20, end: ['thock', 1] },   // 적축: 걸림 없이 곧장 내려간다
+};
 class Stroke {
-  constructor(say, force = 1) { this.say = say; this.force = force; this.t = this.slid = this.held = this.x = 0; this.full = true; this.snapped = false; }   // t: 눌린 정도 0~1
+  constructor(say, kind = SWITCH.blue, loud = 1) { this.say = say; this.kind = kind; this.loud = loud; this.t = this.slid = this.held = this.x = 0; this.full = true; this.snapped = false; }   // t: 눌린 정도 0~1
   hold(x) { this.held++; this.full = false; this.x = x; }
   free() { this.held--; }
   step(dt) {
-    const { say, x, t: was } = this;
-    if (this.held || !this.full) this.t = Math.min(1, was + dt * (was > .34 && was < .5 ? 9 : 20));   // 딸깍 직전에 살짝 걸린다
+    const { say, x, t: was, kind } = this, [end, force] = kind.end;
+    if (this.held || !this.full) this.t = Math.min(1, was + dt * (was > .34 && was < .5 ? kind.slow : 20));
     else this.t = Math.max(0, was - dt * 14);
-    if (!this.snapped && this.t >= .5) { this.snapped = true; say('click', x); }
-    if (was < 1 && this.t === 1) { this.full = true; say('bottom', x, this.force); }
-    if (this.snapped && this.t < .35) { this.snapped = false; say('unclick', x); }
-    if (was > 0 && this.t === 0) say('bottom', x, .35);
+    if (!this.snapped && this.t >= .5) { this.snapped = true; if (kind.down) say(kind.down, x); }
+    if (was < 1 && this.t === 1) { this.full = true; say(end, x, force * this.loud); }
+    if (this.snapped && this.t < .35) { this.snapped = false; if (kind.up) say(kind.up, x); }
+    if (was > 0 && this.t === 0) say(end, x, .35);
     this.slid += ((this.snapped ? 1 : 0) - this.slid) * (1 - Math.exp(-dt * 70));
   }
 }
@@ -391,8 +399,8 @@ export function blueSwitch(root, say) {
   };
 }
 
-export function keycaps(root, say) {
-  // 청축 열 개에 키캡을 씌운 작은 키보드. 키마다 따로 눌리고, 여러 손가락으로 함께 눌러도 된다.
+const keyboard = (name, kind, base, accent, ink) => (root, say) => {
+  // 같은 축 열 개에 키캡을 씌운 작은 키보드. 키마다 따로 눌리고, 여러 손가락으로 함께 눌러도 된다.
   const GAP = .46, UP = -.415, TRAVEL = .11, body = new THREE.Group(); root.add(body);
   const geo = {
     case: new RoundedBoxGeometry(2.5, .28, 1.12, 4, .1), house: new RoundedBoxGeometry(.35, .14, .35, 2, .03), stem: new RoundedBoxGeometry(.16, .14, .16, 2, .02),
@@ -405,17 +413,17 @@ export function keycaps(root, say) {
     const map = new THREE.CanvasTexture(e); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
     return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
   };
-  add(geo.case, MAT.blue, 0, -.86, 0);
+  add(geo.case, base, 0, -.86, 0);
   const keys = [...'QWERTASDFG'].map((c, i) => {
-    const x = (i % 5 - 2) * GAP, z = (i < 5 ? -.5 : .5) * GAP, red = c === 'G', cap = add(geo.cap, red ? MAT.red : MAT.cap, x, UP, z);
-    add(geo.house, MAT.black, x, -.68, z); add(geo.stem, MAT.blue, 0, -.14, 0, cap);
-    const mark = add(geo.mark, letter(c, red ? '#fff3e2' : '#1d4fa8'), 0, .1315, 0, cap); mark.castShadow = mark.receiveShadow = false;
-    return { cap, mark, stroke: new Stroke(say, 1.3) };
+    const x = (i % 5 - 2) * GAP, z = (i < 5 ? -.5 : .5) * GAP, odd = c === 'G', cap = add(geo.cap, odd ? accent : MAT.cap, x, UP, z);
+    add(geo.house, MAT.black, x, -.68, z); add(geo.stem, base, 0, -.14, 0, cap);
+    const mark = add(geo.mark, letter(c, odd ? '#fff3e2' : ink), 0, .1315, 0, cap); mark.castShadow = mark.receiveShadow = false;
+    return { cap, mark, stroke: new Stroke(say, kind, 1.3) };
   });
   const caster = new THREE.Raycaster(), caps = keys.map(k => k.cap); let aim = 2;
   const under = ray => { body.updateMatrixWorld(); caster.ray.copy(ray); const h = caster.intersectObjects(caps, false)[0]; return h && keys[caps.indexOf(h.object)]; };
   return {
-    name: '키캡(청축)', hint: '키를 하나씩 눌러 보세요. 누른 채 옆 키로 미끄러져도 돼요.', view: { y: -.75, half: .55, wide: .64, high: 1.6 },
+    name, hint: '키를 하나씩 눌러 보세요. 누른 채 옆 키로 미끄러져도 돼요.', view: { y: -.75, half: .55, wide: .64, high: 1.6 },
     press(ray, x) {
       let key = under(ray); if (!key) return null;
       key.stroke.hold(x);
@@ -426,8 +434,11 @@ export function keycaps(root, say) {
     },
     turn(dx, dy) { body.rotation.y += dx; if (!dx && dy) aim = (aim + Math.sign(dy) + 10) % 10; },   // 키보드 위아래는 누를 키를 고른다
     at: () => caps[aim].getWorldPosition(new Vector3()),
-    lift(y) { body.position.y = y; }, land(k) { say('bottom', 0, 1.2 / (k + 1)); },
+    lift(y) { body.position.y = y; }, land(k) { say(kind.end[0], 0, 1.2 / (k + 1)); },
     step(dt) { for (const { cap, stroke } of keys) { stroke.step(dt); cap.position.y = UP - stroke.t * TRAVEL; } },
     dispose() { for (const g of Object.values(geo)) g.dispose(); for (const { mark } of keys) { mark.material.map.dispose(); mark.material.dispose(); } },
   };
-}
+};
+export const keycaps = keyboard('키캡(청축)', SWITCH.blue, MAT.blue, MAT.red, '#1d4fa8');
+export const redcaps = keyboard('키캡(적축)', SWITCH.red, MAT.red, MAT.black, '#b3163a');
+export const browncaps = keyboard('키캡(갈축)', SWITCH.brown, MAT.brown, MAT.caramel, '#6b3c1f');
