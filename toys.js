@@ -1,8 +1,8 @@
-// 장난감 열두 가지. 모두 같은 약속을 지킨다:
+// 장난감 열세 가지. 모두 같은 약속을 지킨다:
 // name, hint, view{y, half, wide, high} 볼 높이와 필요한 반높이, 너비(왁뿌볼이 1), 내려다보는 정도, press(ray, x) → 손짓{move, end} 또는 null,
 // turn(dx, dy), at() 키보드로 누를 자리, lift(y) 떨어지는 동안의 높이, land(n), step(dt), dispose()
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/RoundedBoxGeometry.js';
 import { Ball, Soft, WAX, FLOOR } from './ball.js';
 import { Slime } from './slime.js';
@@ -19,6 +19,8 @@ const MAT = {
   butter: phys({ color: '#ffe987', roughness: .35, clearcoat: .5, clearcoatRoughness: .3 }),
   rose: phys({ color: '#ffd3da', roughness: .3, clearcoat: .8, clearcoatRoughness: .2, shadowSide: THREE.FrontSide }),
   berryButter: phys({ color: '#ff8ba6', roughness: .35, clearcoat: .5, clearcoatRoughness: .3 }),
+  violet: phys({ color: '#7a3cf0', roughness: .34, metalness: .25, clearcoat: .3 }),
+  mint: phys({ color: '#12c4a8', roughness: .34, metalness: .25, clearcoat: .3 }),
   pig: phys({ vertexColors: true, roughness: .55, clearcoat: .25, clearcoatRoughness: .45, sheen: .6, sheenColor: '#ffd9e0', sheenRoughness: .5 }),
   dark: phys({ color: '#3a0f1c', roughness: .15, clearcoat: 1 }),
   slime: phys({ color: '#18a9e0', roughness: .12, clearcoat: 1, clearcoatRoughness: .05, emissive: '#0a86d8', emissiveIntensity: .22 }),
@@ -60,6 +62,12 @@ float bumps(vec3 p) { return noise(p * 17.) * .035 + noise(p * 38. + 7.) * .012;
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1), high = bumps(vSpot);
 normal = normalize(abs(det) * normal + sign(det) * ((bumps(vSpot + dFdx(vSpot)) - high) * r1 + (bumps(vSpot + dFdy(vSpot)) - high) * r2));`);
+};
+
+// 3D프린터로 뽑은 물건의 가로 결
+MAT.violet.onBeforeCompile = MAT.mint.onBeforeCompile = s => {
+  s.vertexShader = 'varying float vLayer;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = position.y;');
+  s.fragmentShader = 'varying float vLayer;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(0., 1., 0., 0.)).xyz * sin(vLayer * 210.) * .22);');
 };
 
 const ico = detail => { const g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); return mergeVertices(g); };
@@ -499,3 +507,51 @@ export const keycaps = keyboard('키캡(청축)', SWITCH.blue, MAT.blue, MAT.red
 export const redcaps = keyboard('키캡(적축)', SWITCH.red, MAT.red, MAT.black, '#b3163a');
 export const browncaps = keyboard('키캡(갈축)', SWITCH.brown, MAT.brown, MAT.caramel, '#6b3c1f');
 export const pebbles = keyboard('키캡(조약돌)', SWITCH.pebble, MAT.slate);
+
+export function spirals(root, say) {
+  // 나선 콘 두 개. 같은 나사산을 반 칸 어긋나게 나눠 써서, 올라간 만큼 돌기만 하면 어디서도 부딪히지 않고 서로 통과한다.
+  const TALL = 1.7, WIDE = .74, TIP = .11, PITCH = 1.1, TOP = 1.3, body = new THREE.Group(); root.add(body);
+  class Coil extends THREE.Curve {
+    constructor(up, phase) { super(); this.up = up; this.phase = phase; }   // up: 뾰족한 끝이 위
+    getPoint(t, p = new Vector3()) { const r = TIP + (WIDE - TIP) * (this.up ? 1 - t : t), a = t * TALL / PITCH * Math.PI * 2 + this.phase; return p.set(r * Math.cos(a), t * TALL, r * Math.sin(a)); }
+  }
+  const make = (up, phase, mat) => {
+    const bits = [0, Math.PI].map(a => new THREE.TubeGeometry(new Coil(up, phase + a), 150, .068, 10));
+    bits.push(new THREE.TorusGeometry(WIDE, .08, 12, 64).rotateX(Math.PI / 2).translate(0, up ? 0 : TALL, 0), new THREE.SphereGeometry(.17, 20, 14).translate(0, up ? TALL : 0, 0));
+    const g = mergeGeometries(bits), mesh = new Mesh(g, mat); bits.forEach(b => b.dispose());
+    mesh.castShadow = mesh.receiveShadow = true; body.add(mesh);
+    const grip = new Mesh(new THREE.ConeGeometry(WIDE + .1, TALL + .2, 24).rotateX(up ? 0 : Math.PI).translate(0, TALL / 2, 0)); grip.visible = false; mesh.add(grip);   // 틈을 눌러도 잡힌다
+    return { mesh, grip, z: 0, v: 0, goal: 0, held: 0 };
+  };
+  const two = [make(true, 0, MAT.violet), make(false, Math.PI / 2, MAT.mint)], base = FLOOR + .08, caster = new THREE.Raycaster();
+  two[1].z = TOP;                        // 처음에는 위에서 돌며 내려온다
+  const pose = () => { for (const o of two) { o.mesh.position.y = base + o.z; o.mesh.rotation.y = -o.z / PITCH * Math.PI * 2; } };
+  let gone = 0, side = 0; pose();
+  return {
+    name: '용수철', hint: '하나를 잡고 위로 끌어 올렸다가 놓아 보세요. 빙글 돌며 서로 통과해요.', view: { y: .3, half: 1.6, wide: .95 },
+    press(ray, x) {
+      body.updateMatrixWorld(); caster.ray.copy(ray); const [h] = caster.intersectObjects(two.map(o => o.grip), false); if (!h) return null;
+      const o = two.find(o => o.grip === h.object), plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new Vector3(ray.direction.x, 0, ray.direction.z).normalize(), h.point), from = o.z;
+      let moved = false; o.held++; o.goal = from; side = x;
+      return {
+        move(ray) { const q = ray.intersectPlane(plane, new Vector3()); if (!q) return; o.goal = Math.max(0, Math.min(TOP, from + q.y - h.point.y)); moved ||= Math.abs(q.y - h.point.y) > .05; },
+        end() { o.held--; if (!moved) o.v = 3.4; },   // 톡 치면 튀어 올랐다 내려온다
+      };
+    },
+    turn(dx, dy) { body.rotation.y += dx; if (!dx && dy < 0) two[1].v = 3.4; }, at: () => new Vector3(0, base + TALL * .8, 0),
+    lift(y) { body.position.y = y; }, land(k) { say('bottom', 0, 1 / (k + 1)); },
+    step(dt) {
+      const was = two[1].z - two[0].z;
+      for (const o of two) {
+        if (o.held) { const z = o.z; o.z += (o.goal - o.z) * (1 - Math.exp(-dt * 26)); o.v = (o.z - z) / dt; continue; }
+        if (!o.z && o.v <= 0) continue;
+        o.v = Math.max(-2.8, Math.min(4, o.v - 7.5 * dt)); o.z = Math.min(TOP, o.z + o.v * dt);
+        if (o.z <= 0) { if (o.v < -.5) say('bottom', side, Math.min(1, -o.v / 2.4)); o.z = 0; o.v = o.v < -1.2 ? -o.v * .22 : 0; }
+      }
+      pose();
+      const slid = Math.abs(two[1].z - two[0].z - was); gone += slid;
+      if (gone > .045) { gone = 0; say('ridge', side, Math.min(1, .3 + slid / dt / 4)); }   // 결을 하나 넘을 때마다 '드륵'
+    },
+    dispose() { for (const o of two) { o.mesh.geometry.dispose(); o.grip.geometry.dispose(); } }, two,
+  };
+}

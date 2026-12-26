@@ -78,6 +78,11 @@ export function createSound(ctx) {
       if (force > .5) { knock(t, 560 * k, .28 * force); knock(t + .034, 930 * k, .38 * force); tone(t + .034, 230 * k, 150, .05, .3 * force); }
       else knock(t, 1050 * k, force * 1.9);
     },
+    ridge(x = 0, speed = 1) {            // 3D프린터 나선 둘이 쓸리며 결을 넘는 소리. 이어지면 '드르르륵', 빠를수록 높고 크다
+      const t = ctx.currentTime, k = R(.92, 1.08) * (.8 + speed * .4);
+      grain(t, { f: 2300 * k, q: 3, dur: .016, gain: 8.5 * speed, pan: x * .4 }); grain(t, { f: 5200 * k, q: 2, dur: .008, gain: 4 * speed, pan: x * .4 });
+      tone(t, 820 * k, 700 * k, .014, .26 * speed);
+    },
     puff(x = 0) {                        // 말랑이를 누를 때: 공기가 빠지는 '푸욱'
       const t = ctx.currentTime, pan = x * .4;
       grain(t, { type: 'lowpass', f: 1100, to: 260, q: .8, dur: .42, gain: 1.5, pan, attack: .04 }); tone(t, 130, 62, .24, .7);
