@@ -603,7 +603,7 @@ const lighter = (name, hint, view, build) => (root, say) => {
   };
 };
 
-export const dupont = lighter('라이터(듀퐁)', '누르면 뚜껑이 열리고, 또 누르면 불이 붙어요. 한 번 더 누르면 닫혀요.', { y: .12, half: 1.25, wide: .92 }, (body, { box, wheel, put }, say) => {
+export const pong = lighter('라이터(퐁)', '누르면 뚜껑이 열리고, 또 누르면 불이 붙어요. 한 번 더 누르면 닫혀요.', { y: .12, half: 1.25, wide: .92 }, (body, { box, wheel, put }, say) => {
   box(.86, 1.2, .4, .05, MAT.lacquer, 0, -.38); box(.9, .07, .44, .03, MAT.gold, 0, -.965); box(.9, .07, .44, .03, MAT.gold, 0, .2);
   const lid = new THREE.Group(); lid.position.set(-.44, .24, 0); body.add(lid);
   box(.9, .06, .44, .03, MAT.gold, .44, .035, 0, lid); box(.86, .44, .4, .05, MAT.lacquer, .44, .26, 0, lid); box(.9, .06, .44, .03, MAT.gold, .44, .49, 0, lid);

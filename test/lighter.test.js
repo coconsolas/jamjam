@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Ray, Vector3 } from 'three';
-import { dupont, lighterGas } from '../toys.js';
+import { pong, lighterGas } from '../toys.js';
 
 const front = new Ray(new Vector3(0, -.3, 6), new Vector3(0, 0, -1));
 const make = f => { const said = [], toy = f(new Group(), n => said.push(n)); return { said, toy, run: sec => { for (let i = 0; i < sec * 60; i++) toy.step(1 / 60); }, tap() { toy.press(front).end(); } }; };
 
-test('듀퐁: 열고, 불을 붙이고, 닫으면 꺼진다', () => {
-  const { said, toy, run, tap } = make(dupont);
+test('퐁: 열고, 불을 붙이고, 닫으면 꺼진다', () => {
+  const { said, toy, run, tap } = make(pong);
   tap(); run(2); assert.ok(toy.it.open > 1.9 && !toy.it.flame.lit); assert.deepEqual(said, ['ping']);
   tap(); run(2); assert.ok(toy.it.flame.size > .95);
   tap(); run(2); assert.ok(toy.it.open < .01 && toy.it.flame.size < .01); assert.deepEqual(said, ['ping', 'flint', 'ignite', 'shut']);
