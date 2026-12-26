@@ -74,7 +74,7 @@ for (const t of ['pointerup', 'keydown']) addEventListener(t, wake);   // 전화
 function start() {                       // 소리는 첫 누르기 뒤에만 켤 수 있다
   if ($('start').hidden) return;
   const AC = window.AudioContext || window.webkitAudioContext;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}   // 듣던 노래와 섞인다. 대신 아이폰 무음 모드에서는 소리가 나지 않는다
   if (AC) { audio = new AC(); wake(); sound = createSound(audio); sound.out.gain.value = muted ? 0 : 1; }
   $('start').hidden = true;
 }
