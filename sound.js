@@ -50,8 +50,8 @@ export function createSound(ctx) {
     chip(speed = 1, x = 0) { const f = R(4200, 7600), t = ctx.currentTime; tone(t, f, f * .99, .05, Math.min(.09, speed * .02)); grain(t, { f, q: 6, dur: .03, gain: Math.min(4, speed), pan: x * .4 }); },
     click(x = 0) {                          // 청축을 누를 때: 얇고 높은 '딸깍'. 아주 짧은 두 번의 부딪힘
       const t = ctx.currentTime, k = R(.96, 1.04);
-      grain(t, { f: 4300 * k, q: 1.8, dur: .014, gain: 15, pan: x * .4 }); grain(t + .0035, { f: 7600 * k, q: 1.5, dur: .009, gain: 13, pan: x * .4 });
-      tone(t, 3650 * k, 3500 * k, .022, .34); tone(t + .003, 5400 * k, 5300 * k, .014, .2); tone(t, 1250 * k, 900 * k, .012, .25);
+      grain(t, { f: 4300 * k, q: 1.8, dur: .014, gain: 9, pan: x * .4 }); grain(t + .0035, { f: 7600 * k, q: 1.5, dur: .009, gain: 8, pan: x * .4 });
+      tone(t, 3650 * k, 3500 * k, .022, .24); tone(t + .003, 5400 * k, 5300 * k, .014, .2); tone(t, 1250 * k, 900 * k, .012, .25);
     },
     unclick(x = 0) {                        // 뗄 때: 조금 작고 낮은 '깍'
       const t = ctx.currentTime, k = R(.96, 1.04);
@@ -71,6 +71,12 @@ export function createSound(ctx) {
       const t = ctx.currentTime, k = R(.95, 1.05);
       grain(t, { type: 'lowpass', f: 1500, to: 300, dur: .045, gain: 5 * force, pan: x * .4 }); grain(t, { f: 1050 * k, q: 2.5, dur: .022, gain: 2.4 * force, pan: x * .4 });
       tone(t, 215 * k, 125, .06, 1.3 * force);
+    },
+    pebble(x = 0, force = 1) {           // 조약돌 두 개가 부딪듯 맑은 '도각'. 올라올 때(force가 작을 때)는 가볍게 '각'만
+      const t = ctx.currentTime, k = R(.94, 1.07), pan = x * .4;
+      const knock = (t, f, g) => { tone(t, f, f * .96, .038, g); tone(t, f * 2.32, f * 2.28, .02, g * .45); grain(t, { f: f * 1.9, q: 2.2, dur: .014, gain: g * 7, pan }); };
+      if (force > .5) { knock(t, 560 * k, .28 * force); knock(t + .034, 930 * k, .38 * force); tone(t + .034, 230 * k, 150, .05, .3 * force); }
+      else knock(t, 1050 * k, force * 1.9);
     },
     puff(x = 0) {                        // 말랑이를 누를 때: 공기가 빠지는 '푸욱'
       const t = ctx.currentTime, pan = x * .4;
@@ -97,7 +103,7 @@ export function createSound(ctx) {
     },
     crunch(x = 0, force = 1) {           // 슬랑이 속 알갱이가 서로 부딪는 '사각사각'
       const t = ctx.currentTime;
-      for (let i = 0; i < 2 + force * 5; i++) grain(t + R(0, .07), { f: R(2400, 6800), q: 3, dur: R(.012, .03), gain: R(1.5, 4) * force, pan: x * .4 });
+      for (let i = 0; i < 2 + force * 5; i++) grain(t + R(0, .07), { f: R(2400, 6800), q: 3, dur: R(.012, .03), gain: R(1.2, 3) * force, pan: x * .4 });
       grain(t, { f: R(600, 900), to: R(1000, 1500), q: 5, dur: .08, gain: 2.5 * force, pan: x * .4, attack: .01 });
     },
     squish(x = 0) {                      // 말랑한 속을 누를 때: 젖은 '쭈욱'

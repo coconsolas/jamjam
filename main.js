@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';
 import { FLOOR } from './ball.js';
-import { waxBall, squishy, slime, tanghulu, slangi, waxStar, blueSwitch, keycaps, redcaps, browncaps } from './toys.js';
+import { waxBall, squishy, slime, tanghulu, slangi, waxStar, blueSwitch, keycaps, redcaps, browncaps, pebbles } from './toys.js';
 import { createSound } from './sound.js';
 import { createDial } from './dial.js';
 
@@ -27,7 +27,7 @@ let sound, muted = false;
 const say = (name, ...args) => sound?.[name](...args);
 
 // 장난감 바꾸기 ---------------------------------------------------------
-const TOYS = { fresh: waxBall, squishy, slime, tanghulu, slangi, star: waxStar, blue: blueSwitch, keycaps, redcaps, browncaps };   // 메뉴 버튼 id → 장난감
+const TOYS = { fresh: waxBall, squishy, slime, tanghulu, slangi, star: waxStar, blue: blueSwitch, keycaps, redcaps, browncaps, pebbles };   // 메뉴 버튼 id → 장난감
 let toy, room, dropY = 0, dropV = 0, bounced = 0;
 function take(id, drop = true) {         // 같은 버튼을 다시 누르면 새것이 나온다
   for (const k of [...presses.keys()]) end(k);

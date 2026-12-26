@@ -1,4 +1,4 @@
-// 장난감 열 가지. 모두 같은 약속을 지킨다:
+// 장난감 열한 가지. 모두 같은 약속을 지킨다:
 // name, hint, view{y, half, wide, high} 볼 높이와 필요한 반높이, 너비(왁뿌볼이 1), 내려다보는 정도, press(ray, x) → 손짓{move, end} 또는 null,
 // turn(dx, dy), at() 키보드로 누를 자리, lift(y) 떨어지는 동안의 높이, land(n), step(dt), dispose()
 import * as THREE from 'three';
@@ -29,6 +29,7 @@ const MAT = {
   red: phys({ color: '#e0274f', roughness: .5, clearcoat: .15 }),
   brown: phys({ color: '#8f5a36', roughness: .45, clearcoat: .3 }),
   caramel: phys({ color: '#e0935a', roughness: .5, clearcoat: .15 }),
+  slate: phys({ color: '#2f4a63', roughness: .45, clearcoat: .3 }),
   white: phys({ color: '#f6f8ff', roughness: .4 }),
   metal: phys({ color: '#f0b95a', roughness: .25, metalness: 1 }),
   clear: phys({ color: '#f4f8ff', roughness: .06, transparent: true, opacity: .34, depthWrite: false, envMapIntensity: 1.4 }),
@@ -37,6 +38,7 @@ const MAT = {
   gelBack: phys({ vertexColors: true, roughness: .6, side: THREE.BackSide, emissive: '#8a4dff', emissiveIntensity: .3 }),
   sugar: phys({ color: '#fff4ea', roughness: .04, transparent: true, opacity: .05, depthWrite: false, envMapIntensity: 1.6 }),
 };
+const STONES = ['#7d8a96', '#d8d0c0', '#a9b0b3', '#5c6672', '#c49a86'].map(color => phys({ color, roughness: .32, clearcoat: .6, clearcoatRoughness: .25 }));   // 물에 젖은 조약돌
 // 설탕, 슬랑이 겉, 청축 뚜껑은 속이 비치지만 빛나는 자리는 또렷해야 유리처럼 보인다
 MAT.sugar.onBeforeCompile = MAT.clear.onBeforeCompile = MAT.gel.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp(diffuseColor.a + max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)) * 1.1, 0., 1.);\n#include <opaque_fragment>'); };
 
@@ -357,6 +359,7 @@ const SWITCH = {
   blue: { slow: 9, down: 'click', up: 'unclick', end: ['bottom', 1] },   // 청축: 안쪽 부품이 툭 떨어지며 딸깍
   brown: { slow: 11, down: 'bump', end: ['thock', 1.15] },   // 갈축: 살짝 걸리기만 한다
   red: { slow: 20, end: ['thock', 1] },   // 적축: 걸림 없이 곧장 내려간다
+  pebble: { slow: 20, end: ['pebble', 1] },   // 조약돌 축: 걸림 없이 내려가 돌끼리 부딪듯 '도각'
 };
 class Stroke {
   constructor(say, kind = SWITCH.blue, loud = 1) { this.say = say; this.kind = kind; this.loud = loud; this.t = this.slid = this.held = this.x = 0; this.full = true; this.snapped = false; }   // t: 눌린 정도 0~1
@@ -399,12 +402,20 @@ export function blueSwitch(root, say) {
   };
 }
 
+function pebble() {
+  const g = ico(12), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); const r = ((Math.abs(v.x) / .216) ** 2.5 + (Math.abs(v.z) / .205) ** 2.5 + (Math.abs(v.y) / .15) ** 2.2) ** -.42 * (1 - .05 * (1 + Math.sin(3 * v.x + 2 * v.z + 1)));
+    p.setXYZ(i, v.x * r, v.y * r, v.z * r);
+  }
+  g.computeVertexNormals(); return g;
+}
 const keyboard = (name, kind, base, accent, ink) => (root, say) => {
-  // 같은 축 열 개에 키캡을 씌운 작은 키보드. 키마다 따로 눌리고, 여러 손가락으로 함께 눌러도 된다.
+  // 같은 축 열 개에 키캡을 씌운 작은 키보드. ink(글자색)가 없으면 키캡이 글자 없는 조약돌이다. 키마다 따로 눌리고, 여러 손가락으로 함께 눌러도 된다.
   const GAP = .46, UP = -.415, TRAVEL = .11, body = new THREE.Group(); root.add(body);
   const geo = {
     case: new RoundedBoxGeometry(2.5, .28, 1.12, 4, .1), house: new RoundedBoxGeometry(.35, .14, .35, 2, .03), stem: new RoundedBoxGeometry(.16, .14, .16, 2, .02),
-    cap: taper(new RoundedBoxGeometry(.43, .26, .43, 4, .055), .26, .24), mark: new THREE.PlaneGeometry(.2, .2).rotateX(-Math.PI / 2),
+    cap: ink ? taper(new RoundedBoxGeometry(.43, .26, .43, 4, .055), .26, .24) : pebble(), mark: new THREE.PlaneGeometry(.2, .2).rotateX(-Math.PI / 2),
   };
   const add = (g, mat, x, y, z, to = body) => { const m = new Mesh(g, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
   const letter = (c, color) => {
@@ -415,9 +426,10 @@ const keyboard = (name, kind, base, accent, ink) => (root, say) => {
   };
   add(geo.case, base, 0, -.86, 0);
   const keys = [...'QWERTASDFG'].map((c, i) => {
-    const x = (i % 5 - 2) * GAP, z = (i < 5 ? -.5 : .5) * GAP, odd = c === 'G', cap = add(geo.cap, odd ? accent : MAT.cap, x, UP, z);
+    const x = (i % 5 - 2) * GAP, z = (i < 5 ? -.5 : .5) * GAP, odd = c === 'G', cap = add(geo.cap, !ink ? STONES[(i * 3 + (i > 4 ? 1 : 0)) % 5] : odd ? accent : MAT.cap, x, UP, z);
     add(geo.house, MAT.black, x, -.68, z); add(geo.stem, base, 0, -.14, 0, cap);
-    const mark = add(geo.mark, letter(c, odd ? '#fff3e2' : ink), 0, .1315, 0, cap); mark.castShadow = mark.receiveShadow = false;
+    if (!ink) cap.rotation.y = i * Math.PI / 2;   // 한 모양을 돌려 놓아 서로 달라 보인다
+    const mark = ink && add(geo.mark, letter(c, odd ? '#fff3e2' : ink), 0, .1315, 0, cap); if (mark) mark.castShadow = mark.receiveShadow = false;
     return { cap, mark, stroke: new Stroke(say, kind, 1.3) };
   });
   const caster = new THREE.Raycaster(), caps = keys.map(k => k.cap); let aim = 2;
@@ -436,9 +448,10 @@ const keyboard = (name, kind, base, accent, ink) => (root, say) => {
     at: () => caps[aim].getWorldPosition(new Vector3()),
     lift(y) { body.position.y = y; }, land(k) { say(kind.end[0], 0, 1.2 / (k + 1)); },
     step(dt) { for (const { cap, stroke } of keys) { stroke.step(dt); cap.position.y = UP - stroke.t * TRAVEL; } },
-    dispose() { for (const g of Object.values(geo)) g.dispose(); for (const { mark } of keys) { mark.material.map.dispose(); mark.material.dispose(); } },
+    dispose() { for (const g of Object.values(geo)) g.dispose(); for (const { mark } of keys) if (mark) { mark.material.map.dispose(); mark.material.dispose(); } },
   };
 };
 export const keycaps = keyboard('키캡(청축)', SWITCH.blue, MAT.blue, MAT.red, '#1d4fa8');
 export const redcaps = keyboard('키캡(적축)', SWITCH.red, MAT.red, MAT.black, '#b3163a');
 export const browncaps = keyboard('키캡(갈축)', SWITCH.brown, MAT.brown, MAT.caramel, '#6b3c1f');
+export const pebbles = keyboard('키캡(조약돌)', SWITCH.pebble, MAT.slate);
