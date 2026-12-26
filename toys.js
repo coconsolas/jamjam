@@ -415,7 +415,7 @@ export function tanghulu(root, say, done) {
 const SWITCH = {
   blue: { slow: 9, down: 'click', up: 'unclick', end: ['bottom', 1] },   // 청축: 안쪽 부품이 툭 떨어지며 딸깍
   brown: { slow: 11, down: 'bump', end: ['thock', 1.15] },   // 갈축: 살짝 걸리기만 한다
-  red: { slow: 20, end: ['thock', 1] },   // 적축: 걸림 없이 곧장 내려간다
+  red: { slow: 20, end: ['muffle', 1] },   // 적축: 걸림 없이 곧장 내려간다
   pebble: { slow: 20, end: ['pebble', 1] },   // 조약돌 축: 걸림 없이 내려가 돌끼리 부딪듯 '도각'
 };
 class Stroke {
