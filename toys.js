@@ -1,4 +1,4 @@
-// 장난감 일곱 가지. 모두 같은 약속을 지킨다:
+// 장난감 여덟 가지. 모두 같은 약속을 지킨다:
 // name, hint, view{y, half, wide, high} 볼 높이와 필요한 반높이, 너비(왁뿌볼이 1), 내려다보는 정도, press(ray, x) → 손짓{move, end} 또는 null,
 // turn(dx, dy), at() 키보드로 누를 자리, lift(y) 떨어지는 동안의 높이, land(n), step(dt), dispose()
 import * as THREE from 'three';
@@ -25,6 +25,8 @@ const MAT = {
   orange: phys({ color: '#ff8412', roughness: .5, clearcoat: .3 }),
   black: phys({ color: '#24262e', roughness: .5, clearcoat: .2 }),
   blue: phys({ color: '#1d74e8', roughness: .3, clearcoat: .5 }),
+  cap: phys({ color: '#fff3e2', roughness: .55, clearcoat: .15 }),
+  red: phys({ color: '#e0274f', roughness: .5, clearcoat: .15 }),
   white: phys({ color: '#f6f8ff', roughness: .4 }),
   metal: phys({ color: '#f0b95a', roughness: .25, metalness: 1 }),
   clear: phys({ color: '#f4f8ff', roughness: .06, transparent: true, opacity: .34, depthWrite: false, envMapIntensity: 1.4 }),
@@ -347,40 +349,85 @@ export function tanghulu(root, say, done) {
   };
 }
 
+// 청축이 눌리는 규칙. 반쯤 눌리면 안쪽 부품이 툭 떨어지며 '딸깍'하고, 뗄 때 되돌아가며 한 번 더 난다. 톡 쳐도 끝까지 눌린다.
+class Stroke {
+  constructor(say, force = 1) { this.say = say; this.force = force; this.t = this.slid = this.held = this.x = 0; this.full = true; this.snapped = false; }   // t: 눌린 정도 0~1
+  hold(x) { this.held++; this.full = false; this.x = x; }
+  free() { this.held--; }
+  step(dt) {
+    const { say, x, t: was } = this;
+    if (this.held || !this.full) this.t = Math.min(1, was + dt * (was > .34 && was < .5 ? 9 : 20));   // 딸깍 직전에 살짝 걸린다
+    else this.t = Math.max(0, was - dt * 14);
+    if (!this.snapped && this.t >= .5) { this.snapped = true; say('click', x); }
+    if (was < 1 && this.t === 1) { this.full = true; say('bottom', x, this.force); }
+    if (this.snapped && this.t < .35) { this.snapped = false; say('unclick', x); }
+    if (was > 0 && this.t === 0) say('bottom', x, .35);
+    this.slid += ((this.snapped ? 1 : 0) - this.slid) * (1 - Math.exp(-dt * 70));
+  }
+}
+const taper = (g, h, k) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const s = 1 - k * (p.getY(i) / h + .5); p.setX(i, p.getX(i) * s); p.setZ(i, p.getZ(i) * s); } return g; };   // 위로 갈수록 좁다
+
 export function blueSwitch(root, say) {
-  // 청축 스위치 하나. 반쯤 눌리면 안쪽 흰 부품이 툭 떨어지며 '딸깍'하고, 뗄 때 되돌아가며 한 번 더 난다.
-  const CLICK = .5, RESET = .35, TRAVEL = .36, body = new THREE.Group(), stem = new THREE.Group(), made = []; root.add(body); body.add(stem); body.rotation.y = .5;
+  const TRAVEL = .36, body = new THREE.Group(), stem = new THREE.Group(), made = [], key = new Stroke(say); root.add(body); body.add(stem); body.rotation.y = .5;
   const box = (w, h, d, y, mat, to = body, r = .05) => {
     const g = new RoundedBoxGeometry(w, h, d, 3, r), m = new Mesh(g, mat); made.push(g);
     m.position.y = y; m.castShadow = m.receiveShadow = !mat.transparent; to.add(m); return m;
   };
   box(1.56, .66, 1.56, -.67, MAT.black, body, .08); box(1.76, .13, 1.76, -.32, MAT.black);
-  const lid = box(1.5, .76, 1.5, .12, MAT.clear, body, .1), p = lid.geometry.attributes.position;
-  for (let i = 0; i < p.count; i++) { const k = 1 - .26 * (p.getY(i) / .76 + .5); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }   // 위로 갈수록 좁다
-  lid.castShadow = true;
+  const lid = box(1.5, .76, 1.5, .12, MAT.clear, body, .1); taper(lid.geometry, .76, .26); lid.castShadow = true;
   box(.78, .46, .6, .17, MAT.blue, stem); box(.56, .56, .19, .68, MAT.blue, stem, .035); box(.19, .56, .56, .68, MAT.blue, stem, .035);
   const jacket = box(.9, .17, .7, 0, MAT.white), leaf = box(.05, .5, .34, -.02, MAT.metal, body, .02); leaf.position.x = .54;
   const caster = new THREE.Raycaster();
-  let t = 0, held = 0, full = true, snapped = false, slid = 0, high = 0;   // t: 눌린 정도 0~1. full: 톡 쳐도 끝까지 눌린다
   return {
     name: '청축', hint: '눌렀다 떼 보세요. 누를 때도 뗄 때도 딸깍해요.', view: { y: -.12, half: 1.05, wide: .95, high: .55 },
-    press(ray) {
+    press(ray, x) {
       body.updateMatrixWorld(); caster.ray.copy(ray); if (!caster.intersectObject(body, true).length) return null;
-      held++; full = false; return { move() {}, end() { held--; } };
+      key.hold(x); return { move() {}, end() { key.free(); } };
     },
     turn(dx) { body.rotation.y += dx; }, at: () => new Vector3(0, .5, 0),
-    lift(y) { high = y; }, land(k) { say('bottom', 0, .9 / (k + 1)); },
-    step(dt) {
-      const was = t;
-      if (held || !full) t = Math.min(1, t + dt * (t > .34 && t < CLICK ? 9 : 20));   // 딸깍 직전에 살짝 걸린다
-      else t = Math.max(0, t - dt * 14);
-      if (!snapped && t >= CLICK) { snapped = true; say('click'); }
-      if (was < 1 && t === 1) { full = true; say('bottom'); }
-      if (snapped && t < RESET) { snapped = false; say('unclick'); }
-      if (was > 0 && t === 0) say('bottom', 0, .35);
-      slid += ((snapped ? 1 : 0) - slid) * (1 - Math.exp(-dt * 70));
-      stem.position.y = -t * TRAVEL; jacket.position.y = .02 - slid * .2; body.position.y = high;
-    },
+    lift(y) { body.position.y = y; }, land(k) { say('bottom', 0, .9 / (k + 1)); },
+    step(dt) { key.step(dt); stem.position.y = -key.t * TRAVEL; jacket.position.y = .02 - key.slid * .2; },
     dispose() { made.forEach(g => g.dispose()); },
+  };
+}
+
+export function keycaps(root, say) {
+  // 청축 열 개에 키캡을 씌운 작은 키보드. 키마다 따로 눌리고, 여러 손가락으로 함께 눌러도 된다.
+  const GAP = .46, UP = -.415, TRAVEL = .11, body = new THREE.Group(); root.add(body);
+  const geo = {
+    case: new RoundedBoxGeometry(2.5, .28, 1.12, 4, .1), house: new RoundedBoxGeometry(.35, .14, .35, 2, .03), stem: new RoundedBoxGeometry(.16, .14, .16, 2, .02),
+    cap: taper(new RoundedBoxGeometry(.43, .26, .43, 4, .055), .26, .24), mark: new THREE.PlaneGeometry(.2, .2).rotateX(-Math.PI / 2),
+  };
+  const add = (g, mat, x, y, z, to = body) => { const m = new Mesh(g, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
+  const letter = (c, color) => {
+    const e = document.createElement('canvas'), g = e.getContext('2d'); e.width = e.height = 128;
+    g.font = '100px Jua, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(c, 64, 70);
+    const map = new THREE.CanvasTexture(e); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
+  };
+  add(geo.case, MAT.blue, 0, -.86, 0);
+  const keys = [...'QWERTASDFG'].map((c, i) => {
+    const x = (i % 5 - 2) * GAP, z = (i < 5 ? -.5 : .5) * GAP, red = c === 'G', cap = add(geo.cap, red ? MAT.red : MAT.cap, x, UP, z);
+    add(geo.house, MAT.black, x, -.68, z); add(geo.stem, MAT.blue, 0, -.14, 0, cap);
+    const mark = add(geo.mark, letter(c, red ? '#fff3e2' : '#1d4fa8'), 0, .1315, 0, cap); mark.castShadow = mark.receiveShadow = false;
+    return { cap, mark, stroke: new Stroke(say, 1.3) };
+  });
+  const caster = new THREE.Raycaster(), caps = keys.map(k => k.cap); let aim = 2;
+  const under = ray => { body.updateMatrixWorld(); caster.ray.copy(ray); const h = caster.intersectObjects(caps, false)[0]; return h && keys[caps.indexOf(h.object)]; };
+  return {
+    name: '키캡(청축)', hint: '키를 하나씩 눌러 보세요. 누른 채 옆 키로 미끄러져도 돼요.', view: { y: -.75, half: .55, wide: .64, high: 1.6 },
+    press(ray, x) {
+      let key = under(ray); if (!key) return null;
+      key.stroke.hold(x);
+      return {
+        move(ray) { const to = under(ray); if (!to || to === key) return; key.stroke.free(); key = to; key.stroke.hold(x); },
+        end() { key.stroke.free(); },
+      };
+    },
+    turn(dx, dy) { body.rotation.y += dx; if (!dx && dy) aim = (aim + Math.sign(dy) + 10) % 10; },   // 키보드 위아래는 누를 키를 고른다
+    at: () => caps[aim].getWorldPosition(new Vector3()),
+    lift(y) { body.position.y = y; }, land(k) { say('bottom', 0, 1.2 / (k + 1)); },
+    step(dt) { for (const { cap, stroke } of keys) { stroke.step(dt); cap.position.y = UP - stroke.t * TRAVEL; } },
+    dispose() { for (const g of Object.values(geo)) g.dispose(); for (const { mark } of keys) { mark.material.map.dispose(); mark.material.dispose(); } },
   };
 }
