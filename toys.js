@@ -1,4 +1,4 @@
-// 장난감 열한 가지. 모두 같은 약속을 지킨다:
+// 장난감 열두 가지. 모두 같은 약속을 지킨다:
 // name, hint, view{y, half, wide, high} 볼 높이와 필요한 반높이, 너비(왁뿌볼이 1), 내려다보는 정도, press(ray, x) → 손짓{move, end} 또는 null,
 // turn(dx, dy), at() 키보드로 누를 자리, lift(y) 떨어지는 동안의 높이, land(n), step(dt), dispose()
 import * as THREE from 'three';
@@ -15,6 +15,10 @@ const MAT = {
   jam: phys({ color: '#d30f3c', roughness: .3, clearcoat: .8, clearcoatRoughness: .18 }),
   choco: phys({ color: '#5a2a18', roughness: .28, clearcoat: .7, clearcoatRoughness: .2 }),
   crust: phys({ color: '#9fe8cd', roughness: .82, shadowSide: THREE.FrontSide }),
+  cream: phys({ color: '#fff6da', roughness: .3, clearcoat: .8, clearcoatRoughness: .2, shadowSide: THREE.FrontSide }),
+  butter: phys({ color: '#ffe987', roughness: .35, clearcoat: .5, clearcoatRoughness: .3 }),
+  rose: phys({ color: '#ffd3da', roughness: .3, clearcoat: .8, clearcoatRoughness: .2, shadowSide: THREE.FrontSide }),
+  berryButter: phys({ color: '#ff8ba6', roughness: .35, clearcoat: .5, clearcoatRoughness: .3 }),
   pig: phys({ vertexColors: true, roughness: .55, clearcoat: .25, clearcoatRoughness: .45, sheen: .6, sheenColor: '#ffd9e0', sheenRoughness: .5 }),
   dark: phys({ color: '#3a0f1c', roughness: .15, clearcoat: 1 }),
   slime: phys({ color: '#18a9e0', roughness: .12, clearcoat: 1, clearcoatRoughness: .05, emissive: '#0a86d8', emissiveIntensity: .22 }),
@@ -131,7 +135,8 @@ class Coated {
     const b = this.ball; b.step(dt);
     if (b.events.some(e => e.type === 'crack')) this.whole = false;
     this.skin.visible = this.whole; this.shell.visible = !this.whole;
-    for (const o of [this.flesh.mesh, this.skin]) { o.position.copy(b.pos); o.quaternion.copy(b.quat); }
+    const w = 1 / Math.sqrt(b.squash);
+    for (const o of [this.flesh.mesh, this.skin]) { o.position.copy(b.pos); o.quaternion.copy(b.quat); o.scale.set(w, b.squash, w); }
     this.flesh.draw();
     if (!this.whole) for (const s of b.shards) if (!s.done) { this.shell.setMatrixAt(s.id, m4.compose(s.pos, s.quat, ONE)); s.done = s.rest; }
   }
@@ -186,6 +191,45 @@ export function waxStar(root, say, done) {
   return {
     ...toy, view: { y: -.2, half: 1.05, wide: .9 }, lift(y) { high = y; seat(); },
     step(dt) { if (ball.bare) thick += (ball.o.core - thick) * Math.min(1, dt * 5); seat(); toy.step(dt); },
+  };
+}
+
+export function butter(root, say, done) {
+  // 왁스를 입힌 버터 세 개를 쌓은 탑. 하나를 누르면 그 버터가 납작해지고 위에 얹힌 것도 따라 내려온다.
+  const H = .4, stick = d => ((Math.abs(d.x) / .98) ** 6 + (Math.abs(d.y) / H) ** 6 + (Math.abs(d.z) / .5) ** 6) ** (-1 / 6);
+  const list = [[MAT.butter, MAT.cream, .16], [MAT.berryButter, MAT.rose, -.12], [MAT.butter, MAT.cream, .1]].map(([mat, coat, yaw], i) => {
+    const y = FLOOR + H + i * 2 * H, blocks = [{ r: 1.02, shape: stick, c: new Vector3() }, { r: 1.02, shape: stick, c: new Vector3() }];
+    const c = new Coated(root, { count: 110, in: .94, core: .93, shape: shaped(stick), dent: .13, reach: [.05, 1.3], crackAt: [.06, .25], fallAt: [.5, .8], floor: FLOOR - y, sink: false, blocks },
+      { flesh: d => .93 * stick(d), mat, coat, y, detail: 32, exact: true });
+    spin(c.ball.quat, yaw, 0); return { c, y, ball: c.ball, blocks, q: 1, v: 0, thick: 1, held: 0 };
+  });
+  let high = 0, left = list.length, aim = 2;
+  const seat = () => {
+    let y = FLOOR;
+    list.forEach((o, i) => { const h = H * o.thick * o.q; o.ball.pos.y = y + h - o.y + high * (1 + i * .25); o.ball.squash = o.q; y += 2 * h; });
+    for (const o of list) list.filter(p => p !== o).forEach((p, k) => { o.blocks[k].c.y = p.y + p.ball.pos.y - o.y; });
+  };
+  seat();
+  return {
+    name: '버터스틱', hint: '버터를 하나씩 꾹 눌러 왁스를 깨 보세요. 옆으로 끌면 돌아가요.', view: { y: .12, half: 1.5, wide: 1.05 },
+    press(ray, x) {
+      const [best] = list.map(o => ({ o, h: o.c.hit(ray) })).filter(b => b.h).sort((a, b) => a.h.far - b.h.far); if (!best) return null;
+      const { o, h } = best, touch = touchBall(o.c, h.dir, x, say); o.held++;
+      return { move: touch.move, end() { o.held--; touch.end(); } };
+    },
+    turn(dx, dy) { for (const o of list) spin(o.ball.quat, dx, 0); if (!dx && dy) aim = Math.max(0, Math.min(2, aim - Math.sign(dy))); },   // 키보드 위아래는 누를 버터를 고른다
+    at: () => new Vector3(0, list[aim].y + list[aim].ball.pos.y, 0),
+    lift(y) { high = y; seat(); }, land(k) { say('thud'); for (const o of list) o.v = -2.4 / (k + 1); },
+    step(dt) {
+      for (const o of list) {
+        const bare = o.ball.bare, goal = o.held ? (bare ? .66 : .9) : 1;
+        o.v += ((goal - o.q) * (o.held ? 160 : 70) - o.v * 9) * dt; o.q = Math.max(.5, o.q + o.v * dt);   // 뗄 때는 느릿하게 부풀어 오른다
+        if (bare) o.thick += (.93 - o.thick) * Math.min(1, dt * 5);
+      }
+      seat();
+      for (const o of list) { o.c.step(dt); if (ring(o.ball, 'crack', 'land', say) && !--left) done('다 깨졌어요. 말랑한 버터도 꾹 눌러 보세요. 메뉴에서 버터스틱을 누르면 새로 나와요.'); }
+    },
+    dispose() { list.forEach(o => o.c.dispose()); }, parts: list.map(o => o.ball),
   };
 }
 

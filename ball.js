@@ -9,7 +9,7 @@ export const WAX = {
   count: 260, out: 1, in: .945, core: .94, shape: lump,   // shape(방향, 법선 받을 곳) → 그 방향의 반지름 배율
   dent: .2, reach: [.035, .8],           // 누르는 깊이, 깨지는 범위(처음, 깊이에 따라)
   crackAt: [.12, .45], fallAt: [.75, 1.1],   // 이만큼 상하면 금이 가고, 떨어진다 [최소, 더해지는 폭]
-  floor: FLOOR, gravity: 9, sink: true, blocks: [],   // blocks: 조각이 뚫고 지나가면 안 되는 다른 공 {c, r}
+  floor: FLOOR, gravity: 9, sink: true, blocks: [],   // blocks: 조각이 뚫고 지나가면 안 되는 다른 덩어리 {c, r, shape}. shape가 없으면 공
 };
 
 // 붓으로 바른 왁스처럼 살짝 울퉁불퉁한 표면
@@ -126,7 +126,7 @@ export class Ball extends Soft {
     const o = { ...WAX, ...opts };
     super({ depth: o.dent, back: [90, 14] });
     this.o = o; this.rng = rng; this.puff = false;
-    this.events = []; this.bare = false;
+    this.events = []; this.bare = false; this.squash = 1;   // squash: 위에서 눌려 납작해진 정도. 옆으로 그만큼 퍼진다
     this.shards = makeShards(o, rng).map(s => ({
       ...s, state: 0, dmg: 0, crackAt: o.crackAt[0] + rng() * o.crackAt[1], fallAt: o.fallAt[0] + rng() * o.fallAt[1],
       lift: 0, tilt: 0, axis: new Vector3(rng() - .5, rng() - .5, rng() - .5).normalize(), size: .5 + rng(),
@@ -166,17 +166,19 @@ export class Ball extends Soft {
   }
   ride(s) {
     const r = s.mid + this.radial(s.dir) + s.lift;
-    s.pos.copy(s.dir).multiplyScalar(r).applyQuaternion(this.quat).add(this.pos);
+    s.pos.copy(s.dir).multiplyScalar(r).applyQuaternion(this.quat);
+    if (this.squash !== 1) { const w = 1 / Math.sqrt(this.squash); s.pos.set(s.pos.x * w, s.pos.y * this.squash, s.pos.z * w); }
+    s.pos.add(this.pos);
     s.quat.copy(this.quat); if (s.tilt) s.quat.multiply(_q.setFromAxisAngle(s.axis, s.tilt));
   }
   fly(s, dt) {
     s.vel.y -= this.o.gravity * dt; s.pos.addScaledVector(s.vel, dt);
     s.quat.premultiply(_q.setFromAxisAngle(s.axis, s.spin * dt));
     const floor = this.o.floor + .025;
-    for (const { c, r: far } of [{ c: this.pos, r: 1.02 }, ...this.o.blocks]) {   // 볼 속으로 파고들지 않게 밀어낸다
+    for (const { c, r: far, shape } of [{ c: this.pos, r: 1.02, shape: this.o.shape }, ...this.o.blocks]) {   // 볼 속으로 파고들지 않게 밀어낸다
       const d = _v.subVectors(s.pos, c), len = d.length();
       if (len >= far) continue;
-      const r = c === this.pos && len ? far * this.o.shape(_w.copy(d).divideScalar(len).applyQuaternion(_q.copy(this.quat).invert()), _n) : far;
+      const r = shape && len ? far * shape(_w.copy(d).divideScalar(len).applyQuaternion(_q.copy(this.quat).invert()), _n) : far;
       if (len >= r) continue;
       d.divideScalar(len || 1); s.pos.copy(c).addScaledVector(d, r);
       const into = s.vel.dot(d); if (into < 0) s.vel.addScaledVector(d, -into);
