@@ -67,10 +67,15 @@ export function createSound(ctx) {
       const t = ctx.currentTime, k = R(.95, 1.05);
       grain(t, { f: 1500 * k, q: 2, dur: .016, gain: 8, pan: x * .4 }); tone(t, 620 * k, 480 * k, .02, .6);
     },
-    thock(x = 0, force = 1) {            // 적축, 갈축이 바닥에 닿을 때: 딸깍 없이 낮고 둥근 '톡'
+    thock(x = 0, force = 1) {            // 갈축이 바닥에 닿을 때: 딸깍 없이 낮고 둥근 '톡'
       const t = ctx.currentTime, k = R(.95, 1.05);
       grain(t, { type: 'lowpass', f: 1500, to: 300, dur: .045, gain: 5 * force, pan: x * .4 }); grain(t, { f: 1050 * k, q: 2.5, dur: .022, gain: 2.4 * force, pan: x * .4 });
       tone(t, 215 * k, 125, .06, 1.3 * force);
+    },
+    muffle(x = 0, force = 1) {           // 적축이 바닥에 닿을 때: 두꺼운 천을 댄 듯 먹먹한 '톡'. 높은 소리가 없다
+      const t = ctx.currentTime, k = R(.95, 1.05);
+      grain(t, { type: 'lowpass', f: 480, to: 160, q: .5, dur: .07, gain: 9 * force, pan: x * .4, attack: .004 });
+      tone(t, 235 * k, 135, .08, 1.1 * force);
     },
     pebble(x = 0, force = 1) {           // 조약돌 두 개가 부딪듯 맑은 '도각'. 올라올 때(force가 작을 때)는 가볍게 '각'만
       const t = ctx.currentTime, k = R(.94, 1.07), pan = x * .4;
@@ -98,7 +103,7 @@ export function createSound(ctx) {
       grain(t + .02, { f: 3800, to: 7600, q: 1, dur: .1 + .24 * force, gain: 1.2 * (.5 + force / 2), pan, attack: .02 });
     },
     ignite(x = 0) { grain(ctx.currentTime + .03, { type: 'lowpass', f: 900, to: 220, dur: .3, gain: 2.6, pan: x * .4, attack: .04 }); },   // 불이 붙는 '훅'
-    out(x = 0) { grain(ctx.currentTime, { type: 'lowpass', f: 700, to: 200, dur: .1, gain: 1.6, pan: x * .4, attack: .01 }); },
+    snuff(x = 0) { grain(ctx.currentTime, { type: 'lowpass', f: 700, to: 200, dur: .1, gain: 1.6, pan: x * .4, attack: .01 }); },
     puff(x = 0) {                        // 말랑이를 누를 때: 공기가 빠지는 '푸욱'
       const t = ctx.currentTime, pan = x * .4;
       grain(t, { type: 'lowpass', f: 1100, to: 260, q: .8, dur: .42, gain: 1.5, pan, attack: .04 }); tone(t, 130, 62, .24, .7);

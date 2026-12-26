@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';
 import { FLOOR } from './ball.js';
 import { waxBall, squishy, slime, tanghulu, slangi, waxStar, blueSwitch, keycaps, redcaps, browncaps, pebbles, butter, spirals, pong, lighterGas } from './toys.js';
 import { createSound } from './sound.js';
-import { createDial } from './dial.js';
+import { createMenu } from './menu.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage'), hint = $('hint'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -22,7 +22,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMa
 floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR; floor.receiveShadow = true;
 scene.add(sun, floor);
 
-const dial = createDial($('dial'), [$('menuL'), $('menuR')], calm);
+const menu = createMenu($('bar'), calm);
 let sound, muted = false;
 const say = (name, ...args) => sound?.[name](...args);
 
@@ -33,9 +33,8 @@ function take(id, drop = true) {         // 같은 버튼을 다시 누르면 �
   for (const k of [...presses.keys()]) end(k);
   if (toy) { scene.remove(room); toy.dispose(); }
   room = new THREE.Group(); scene.add(room);
-  const lit = on => { for (const b of [$(id), $('menuL'), $('menuR')]) b.classList.toggle('call', on); };
   for (const b of document.querySelectorAll('.call')) b.classList.remove('call');
-  toy = TOYS[id](room, say, text => { hint.textContent = text; dial.show($(id)); lit(true); });
+  toy = TOYS[id](room, say, text => { hint.textContent = text; menu.reveal($(id)); $(id).classList.add('call'); });
   for (const k in TOYS) $(k).setAttribute('aria-pressed', k === id);
   $('name').textContent = toy.name; hint.textContent = toy.hint;
   bounced = 0; dropV = 0; dropY = drop && !calm ? 2.6 : 0; toy.lift(dropY); fit();
@@ -72,13 +71,15 @@ stage.addEventListener('blur', () => end('key'));
 let audio;
 const wake = () => { if (audio && audio.state !== 'running') audio.resume(); };
 for (const t of ['pointerup', 'keydown']) addEventListener(t, wake);   // 전화 등으로 끊긴 소리를 되살린다
-$('start').addEventListener('click', () => {
+function start() {                       // 소리는 첫 누르기 뒤에만 켤 수 있다
+  if ($('start').hidden) return;
   const AC = window.AudioContext || window.webkitAudioContext;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
-  if (AC) { audio = new AC(); wake(); sound = createSound(audio); }
-  $('start').hidden = true; for (const id of ['dial', 'menuL', 'menuR']) $(id).hidden = false; take('fresh'); stage.focus({ preventScroll: true });
-});
-for (const id in TOYS) $(id).addEventListener('click', () => take(id));
+  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}   // 듣던 노래와 섞인다. 대신 아이폰 무음 모드에서는 소리가 나지 않는다
+  if (AC) { audio = new AC(); wake(); sound = createSound(audio); sound.out.gain.value = muted ? 0 : 1; }
+  $('start').hidden = true;
+}
+$('start').addEventListener('click', () => { start(); take('fresh'); stage.focus({ preventScroll: true }); });
+for (const id in TOYS) $(id).addEventListener('click', () => { start(); take(id); });
 $('mute').addEventListener('click', () => {
   muted = !muted; if (sound) sound.out.gain.value = muted ? 0 : 1;
   $('mute').textContent = muted ? '소리 켜기' : '소리 끄기';
@@ -91,7 +92,7 @@ function fall(dt) {                      // 새 장난감이 툭 떨어진다
   if (dropY <= 0) { dropY = 0; dropV = bounced++ < 2 ? -dropV * .3 : 0; if (bounced < 3) toy.land(bounced - 1); }
   toy.lift(dropY);
 }
-function frame(dt) { dial.step(dt); fall(dt); toy.step(dt); renderer.render(scene, camera); }
+function frame(dt) { fall(dt); toy.step(dt); renderer.render(scene, camera); }
 function fit() {
   const w = stage.clientWidth, h = stage.clientHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h;
@@ -102,4 +103,4 @@ take('fresh', false); hint.textContent = '소리가 나는 장난감이에요. �
 new ResizeObserver(fit).observe(stage);
 let last = performance.now();
 renderer.setAnimationLoop(now => { frame(Math.min(.033, (now - last) / 1000)); last = now; });
-window.jamjam = { get toy() { return toy; }, take, get audio() { return audio; }, renderer };   // 점검용
+window.jamjam = { get toy() { return toy; }, take, get audio() { return audio; }, get sound() { return sound; }, renderer };   // 점검용

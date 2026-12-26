@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>jamjam 왁뿌볼</title>
-<meta name="claude:search" content="Fifteen 3D toys with sound that anyone can play with in the browser: a wax-coated ball to crack (왁뿌볼), a mint-chocolate star with a rough crust (왁뿌볼2), a slow-rising squishy piglet (말랑이), stretchy blue slime (슬라임) candied fruit on a stick whose sugar shell shatters (탕후루) and a translucent heart full of slime and crunchy beads (슬랑이), plus a clicky blue keyboard switch (청축) and sets of ten keycaps on blue, red, brown or pebble switches (키캡), and a stack of wax-coated squishy butter (버터스틱) and two printed spiral cones that screw through each other (용수철), plus two lighters to flick (라이터). Press, hold or drag on the toy; a thumb-turned dial menu in a bottom corner switches toys. One glossy toy on a flat butter-yellow ground. Also: ASMR fidget toy, tanghulu, slime simulator.">
+<meta name="claude:search" content="Fifteen 3D toys with sound that anyone can play with in the browser: a wax-coated ball to crack (왁뿌볼), a mint-chocolate star with a rough crust (왁뿌볼2), a slow-rising squishy piglet (말랑이), stretchy blue slime (슬라임) candied fruit on a stick whose sugar shell shatters (탕후루) and a translucent heart full of slime and crunchy beads (슬랑이), plus a clicky blue keyboard switch (청축) and sets of ten keycaps on blue, red, brown or pebble switches (키캡), and a stack of wax-coated squishy butter (버터스틱) and two printed spiral cones that screw through each other (용수철), plus two lighters to flick (라이터). Press, hold or drag on the toy; a single row of buttons along the bottom switches toys. One glossy toy on a flat butter-yellow ground. Also: ASMR fidget toy, tanghulu, slime simulator.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
 <style>
@@ -18,21 +18,12 @@ h1{margin:0;font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:400;colo
 p{margin:6px 0 0;max-width:22em;word-break:keep-all}
 button{font:inherit;min-height:52px;padding:10px 26px;border:0;border-radius:26px;background:var(--milk);color:var(--ink);cursor:pointer}
 button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
-#dial{--d:min(244px,68vw);position:absolute;right:0;bottom:0;width:var(--d);height:var(--d);border-radius:100% 0 0;overflow:hidden;touch-action:none;cursor:grab;transition:transform .3s cubic-bezier(.3,1.3,.5,1);transform-origin:100% 100%}
-#dial.left{right:auto;left:0;border-radius:0 100% 0 0;transform-origin:0 100%}
-#dial.shut{transform:scale(0);visibility:hidden;transition:transform .2s,visibility 0s .2s}
-#dial button,.menu{width:62px;height:62px;min-height:0;padding:0;border-radius:50%;font-size:14px;line-height:1.1;word-break:keep-all;box-shadow:0 3px 0 #a8641a66}
-#dial button{position:absolute;right:-31px;bottom:-31px}
-#dial [aria-pressed=true]{outline:3px solid var(--jam);outline-offset:-3px}
-#dial.left button{right:auto;left:-31px}
-.menu{position:absolute;right:16px;bottom:16px;width:48px;height:48px;font-size:13px;touch-action:manipulation}
-#menuL{right:auto;left:16px}
-.menu::after{content:"";position:absolute;inset:-16px}
-.away:not(:focus-visible){opacity:0}
-.away::after{inset:-36px -36px -16px}
-.gone{visibility:hidden}
-@media(prefers-reduced-motion:reduce){#dial,#dial.shut{transition:none}}
-#start{position:absolute;inset:auto 0 32px;width:max-content;margin:auto;font-size:19px;min-height:54px;padding:10px 30px;border-radius:27px}
+#bar{position:absolute;inset:auto 0 0;width:max-content;max-width:100%;margin:auto;padding:10px 14px 16px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+#bar::-webkit-scrollbar{display:none}
+#bar button{flex:none;width:62px;height:62px;min-height:0;padding:0;border-radius:50%;font-size:14px;line-height:1.1;word-break:keep-all;box-shadow:0 3px 0 #a8641a66}
+#bar [aria-pressed=true]{outline:3px solid var(--jam);outline-offset:-3px}
+#bar button:focus-visible{outline:4px solid var(--ink);outline-offset:2px}
+#start{position:absolute;inset:auto 0 112px;width:max-content;margin:auto;font-size:19px;min-height:54px;padding:10px 30px;border-radius:27px}
 #start,.call{background:var(--jam)!important;color:#fff!important}
 [hidden]{display:none!important}
 </style>
@@ -42,11 +33,9 @@ button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
 <canvas id="stage" tabindex="0" role="application" aria-label="만지는 장난감. 스페이스를 누르고 있으면 눌리고, 방향키로 돌립니다."></canvas>
 <header><h1 id="name">왁뿌볼</h1><p id="hint" role="status">소리가 나는 장난감이에요. 소리를 켜고 시작하세요.</p></header>
 <button id="start">볼 꺼내기</button>
-<div id="dial" role="group" aria-label="메뉴" hidden>
+<div id="bar" role="group" aria-label="메뉴">
 <button id="fresh">왁뿌볼</button><button id="mute">소리 끄기</button><button id="squishy">말랑이</button><button id="slime">슬라임</button><button id="tanghulu">탕후루</button><button id="slangi">슬랑이</button><button id="star">왁뿌볼2</button><button id="blue">청축</button><button id="keycaps">키캡<br>(청축)</button><button id="redcaps">키캡<br>(적축)</button><button id="browncaps">키캡<br>(갈축)</button><button id="pebbles">키캡<br>(조약돌)</button><button id="butter">버터<br>스틱</button><button id="spirals">용수철</button><button id="pong">라이터<br>(퐁)</button><button id="lighter">라이터<br>(치익)</button>
 </div>
-<button id="menuL" class="menu" data-side="left" aria-controls="dial" hidden>메뉴</button>
-<button id="menuR" class="menu" data-side="right" aria-controls="dial" hidden>메뉴</button>
 <script type="module">
 import('./main.js').catch(e=>{console.error(e);document.getElementById('hint').textContent='이 기기에서는 3D 화면을 열 수 없어요. 다른 브라우저로 열어 보세요.';document.getElementById('start').hidden=true});
 </script>
