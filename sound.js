@@ -65,6 +65,11 @@ export function createSound(ctx) {
       const t = ctx.currentTime;
       grain(t, { f: 2600, to: 600, q: 1.5, dur: .12, gain: 4, pan: x * .4 }); tone(t, 480, 110, .13, .9);
     },
+    crunch(x = 0, force = 1) {           // 슬랑이 속 알갱이가 서로 부딪는 '사각사각'
+      const t = ctx.currentTime;
+      for (let i = 0; i < 2 + force * 5; i++) grain(t + R(0, .07), { f: R(2400, 6800), q: 3, dur: R(.012, .03), gain: R(1.5, 4) * force, pan: x * .4 });
+      grain(t, { f: R(600, 900), to: R(1000, 1500), q: 5, dur: .08, gain: 2.5 * force, pan: x * .4, attack: .01 });
+    },
     squish(x = 0) {                      // 말랑한 속을 누를 때: 젖은 '쭈욱'
       const t = ctx.currentTime, pan = x * .4;
       grain(t, { f: R(420, 560), to: R(1100, 1500), q: 4, dur: .4, gain: 8, pan, attack: .03 });
