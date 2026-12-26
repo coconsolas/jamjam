@@ -1,4 +1,4 @@
-// 장난감 다섯 가지. 모두 같은 약속을 지킨다:
+// 장난감 여섯 가지. 모두 같은 약속을 지킨다:
 // name, hint, view{y, half, wide} 볼 높이와 필요한 반높이, 너비(왁뿌볼이 1), press(ray, x) → 손짓{move, end} 또는 null,
 // turn(dx, dy), at() 키보드로 누를 자리, lift(y) 떨어지는 동안의 높이, land(n), step(dt), dispose()
 import * as THREE from 'three';
@@ -12,6 +12,8 @@ const phys = o => new THREE.MeshPhysicalMaterial(o);
 const MAT = {
   wax: phys({ color: '#ffe3dc', roughness: .32, clearcoat: .8, clearcoatRoughness: .2, shadowSide: THREE.FrontSide, emissive: '#ff9c8e', emissiveIntensity: .07 }),
   jam: phys({ color: '#d30f3c', roughness: .3, clearcoat: .8, clearcoatRoughness: .18 }),
+  choco: phys({ color: '#5a2a18', roughness: .28, clearcoat: .7, clearcoatRoughness: .2 }),
+  crust: phys({ color: '#9fe8cd', roughness: .82, shadowSide: THREE.FrontSide }),
   pig: phys({ vertexColors: true, roughness: .55, clearcoat: .25, clearcoatRoughness: .45, sheen: .6, sheenColor: '#ffd9e0', sheenRoughness: .5 }),
   dark: phys({ color: '#3a0f1c', roughness: .15, clearcoat: 1 }),
   slime: phys({ color: '#18a9e0', roughness: .12, clearcoat: 1, clearcoatRoughness: .05, emissive: '#0a86d8', emissiveIntensity: .22 }),
@@ -27,6 +29,22 @@ const MAT = {
 };
 // 설탕과 슬랑이 겉은 속이 비치지만 빛나는 자리는 또렷해야 유리처럼 보인다
 MAT.sugar.onBeforeCompile = MAT.gel.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp(diffuseColor.a + max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)) * 1.1, 0., 1.);\n#include <opaque_fragment>'); };
+
+// 민트초코 껍질: 오돌토돌한 요철과 초콜릿 점. 조각이 떨어져도 무늬가 따라가도록 깨지기 전 자리(spot)로 그린다.
+MAT.crust.onBeforeCompile = s => {
+  s.vertexShader = 'attribute vec3 spot; varying vec3 vSpot;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = spot;');
+  s.fragmentShader = `varying vec3 vSpot;
+float hash(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float bumps(vec3 p) { return noise(p * 17.) * .035 + noise(p * 38. + 7.) * .012; }
+` + s.fragmentShader
+    .replace('#include <color_fragment>', '#include <color_fragment>\nfloat chip = smoothstep(.76, .8, noise(vSpot * 9. + 3.));\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09, .025, .012), chip);')
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1), high = bumps(vSpot);
+normal = normalize(abs(det) * normal + sign(det) * ((bumps(vSpot + dFdx(vSpot)) - high) * r1 + (bumps(vSpot + dFdy(vSpot)) - high) * r2));`);
+};
 
 const ico = detail => { const g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); return mergeVertices(g); };
 const v = new Vector3(), n = new Vector3(), m4 = new Matrix4(), ONE = new Vector3(1, 1, 1), Z = new Vector3(0, 0, 1);
@@ -67,8 +85,8 @@ class Lump {
 
 // 껍질을 입힌 볼 하나: 속(Lump) + 조각들 + 깨지기 전의 이음새 없는 겉면
 class Coated {
-  constructor(parent, opts, { flesh, mat, tint, coat, size = 1, y = 0, detail = 26 }) {
-    this.size = size; this.y = y; this.whole = true;
+  constructor(parent, opts, { flesh, mat, tint, coat, size = 1, y = 0, detail = 26, exact = false }) {
+    this.size = size; this.y = y; this.whole = true; this.exact = exact && new THREE.Raycaster();   // exact: 공이 아닌 모양은 겉면을 정확히 겨눈다
     this.root = new THREE.Group(); this.root.position.y = y; this.root.scale.setScalar(size); parent.add(this.root);
     this.ball = new Ball(opts);
     const o = this.ball.o;
@@ -76,7 +94,12 @@ class Coated {
     const g = ico(detail), p = g.attributes.position, normals = [];
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); const r = o.out * o.shape(v, n); p.setXYZ(i, v.x * r, v.y * r, v.z * r); normals.push(n.x, n.y, n.z); }
     g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    g.setAttribute('spot', g.attributes.position); this.flesh.mesh.geometry.boundingSphere = new THREE.Sphere(new Vector3(), 2);
     this.skin = new Mesh(g, coat);
+    for (const s of this.ball.shards) {
+      const a = Float32Array.from(s.geometry.attributes.position.array); for (let i = 0; i < a.length; i++) a[i] += s.dir.getComponent(i % 3) * s.mid;
+      s.geometry.setAttribute('spot', new THREE.BufferAttribute(a, 3));
+    }
     const geos = this.ball.shards.map(s => s.geometry), sum = f => geos.reduce((a, g) => a + f(g), 0);
     this.shell = new THREE.BatchedMesh(geos.length, sum(g => g.attributes.position.count), sum(g => g.index.count), coat);
     this.shell.perObjectFrustumCulled = this.shell.frustumCulled = false; this.shell.sortObjects = coat.transparent;
@@ -85,6 +108,10 @@ class Coated {
     this.root.add(this.flesh.mesh, this.skin, this.shell);
   }
   hit(ray) {
+    if (this.exact) {
+      const m = this.flesh.mesh; m.updateWorldMatrix(true, false); this.exact.ray.copy(ray); const [h] = this.exact.intersectObject(m, false);
+      return h && { far: h.distance, dir: m.worldToLocal(h.point).normalize() };
+    }
     const c = new Vector3(0, this.y + this.ball.pos.y * this.size, 0), p = ray.intersectSphere(new THREE.Sphere(c, this.size), new Vector3());
     return p && { far: p.distanceTo(ray.origin), dir: p.sub(c).applyQuaternion(this.ball.quat.clone().invert()).normalize() };
   }
@@ -120,16 +147,33 @@ function touchBall(c, dir, x, say) {
 }
 const spin = (q, dx, dy) => q.premultiply(new Quaternion().setFromEuler(new THREE.Euler(dy, dx, 0)));
 
+// 왁스 껍질을 깨는 장난감들이 함께 쓰는 부분
+const wax = (c, say, done, name, crack) => ({
+  name, hint: '볼을 꾹 눌러 깨뜨려 보세요. 빈 곳을 끌면 볼이 돌아가요.', view: { y: -.12, half: 1.2 },
+  press(ray, x) { const h = c.hit(ray); return h && touchBall(c, h.dir, x, say); },
+  turn: (dx, dy) => spin(c.ball.quat, dx, dy), at: () => new Vector3(0, c.ball.pos.y, 0),
+  lift(y) { c.ball.pos.y = y; }, land() { say('thud'); },
+  step(dt) { c.step(dt); if (ring(c.ball, crack, 'land', say)) done(`다 깨졌어요. 말랑한 속도 눌러 보세요. 메뉴에서 ${name}${name.endsWith('2') ? '를' : '을'} 누르면 새로 나와요.`); },
+  dispose() { c.dispose(); }, parts: [c.ball],
+});
+
 export function waxBall(root, say, done) {
   const c = new Coated(root, {}, { flesh: () => WAX.core, mat: MAT.jam, coat: MAT.wax });
   c.ball.quat.setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, 0));
+  return wax(c, say, done, '왁뿌볼', 'crack');
+}
+
+export function waxStar(root, say, done) {
+  // 통통한 별. 거칠고 두꺼운 민트초코 껍질 속에 말랑한 초콜릿이 들었다.
+  const star = d => ((Math.hypot(d.x, d.y) / (.81 + .19 * Math.cos(5 * Math.atan2(d.x, d.y)))) ** 2.4 + (Math.abs(d.z) / .64) ** 2.4) ** (-1 / 2.4);
+  const c = new Coated(root, { count: 190, in: .9, core: .89, shape: shaped(star), sink: false }, { flesh: d => .89 * star(d), mat: MAT.choco, coat: MAT.crust, detail: 40, exact: true });
+  const { ball } = c, toy = wax(c, say, done, '왁뿌볼2', 'crumble'), tips = Array.from({ length: 400 }, (_, i) => { const y = 1 - (2 * i + 1) / 400, r = Math.sqrt(1 - y * y), d = new Vector3(r * Math.cos(i * 2.39996), y, r * Math.sin(i * 2.39996)); return d.multiplyScalar(star(d)); });
+  let high = 0, thick = 1;
+  const seat = () => { let low = 0; for (const p of tips) low = Math.min(low, v.copy(p).applyQuaternion(ball.quat).y); ball.pos.y = high + FLOOR - low * thick; };   // 어떻게 돌려도 가장 낮은 끝이 바닥에 닿는다
+  ball.quat.setFromEuler(new THREE.Euler(0, -.35, 0)); seat();
   return {
-    name: '왁뿌볼', hint: '볼을 꾹 눌러 깨뜨려 보세요. 빈 곳을 끌면 볼이 돌아가요.', view: { y: -.12, half: 1.2 },
-    press(ray, x) { const h = c.hit(ray); return h && touchBall(c, h.dir, x, say); },
-    turn: (dx, dy) => spin(c.ball.quat, dx, dy), at: () => new Vector3(0, c.ball.pos.y, 0),
-    lift(y) { c.ball.pos.y = y; }, land() { say('thud'); },
-    step(dt) { c.step(dt); if (ring(c.ball, 'crack', 'land', say)) done('다 깨졌어요. 말랑한 속도 눌러 보세요. 새 볼은 메뉴에 있어요.'); },
-    dispose() { c.dispose(); }, parts: [c.ball],
+    ...toy, view: { y: -.2, half: 1.05, wide: .9 }, lift(y) { high = y; seat(); },
+    step(dt) { if (ball.bare) thick += (ball.o.core - thick) * Math.min(1, dt * 5); seat(); toy.step(dt); },
   };
 }
 

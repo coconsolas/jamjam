@@ -91,7 +91,7 @@ function shardGeometry(rim, o) {
   return { dir: c, mid, geometry: g };
 }
 
-const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _up = new Vector3(0, 1, 0);
+const _v = new Vector3(), _w = new Vector3(), _n = new Vector3(), _q = new Quaternion(), _up = new Vector3(0, 1, 0);
 
 // 누르면 들어갔다 돌아오는 말랑한 덩어리
 export class Soft {
@@ -173,8 +173,10 @@ export class Ball extends Soft {
     s.vel.y -= this.o.gravity * dt; s.pos.addScaledVector(s.vel, dt);
     s.quat.premultiply(_q.setFromAxisAngle(s.axis, s.spin * dt));
     const floor = this.o.floor + .025;
-    for (const { c, r } of [{ c: this.pos, r: 1.02 }, ...this.o.blocks]) {   // 볼 속으로 파고들지 않게 밀어낸다
+    for (const { c, r: far } of [{ c: this.pos, r: 1.02 }, ...this.o.blocks]) {   // 볼 속으로 파고들지 않게 밀어낸다
       const d = _v.subVectors(s.pos, c), len = d.length();
+      if (len >= far) continue;
+      const r = c === this.pos && len ? far * this.o.shape(_w.copy(d).divideScalar(len).applyQuaternion(_q.copy(this.quat).invert()), _n) : far;
       if (len >= r) continue;
       d.divideScalar(len || 1); s.pos.copy(c).addScaledVector(d, r);
       const into = s.vel.dot(d); if (into < 0) s.vel.addScaledVector(d, -into);

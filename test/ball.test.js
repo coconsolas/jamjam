@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Group, Vector3 } from 'three';
 import { Ball, makeShards, WAX } from '../ball.js';
+import { waxStar } from '../toys.js';
 
 let n = 7; const rng = () => (n = n * 16807 % 2147483647) / 2147483647;
 
@@ -39,4 +40,17 @@ test('골고루 누르면 다 깨지고 조각은 바닥에 멈춘다', () => {
   assert.ok(ball.bare && t > 5 && t < 45, `${t}초`); console.log('다 깨는 데', t.toFixed(0), '초');
   for (let i = 0; i < 600; i++) ball.step(1 / 60);
   assert.ok(ball.shards.every(s => s.pos.y > -1 && s.pos.length() < 8 && s.rest), `안 멈춘 조각 ${ball.shards.filter(s => !s.rest).length}`);
+});
+
+test('왁뿌볼2: 별 모양도 다 깨지고, 돌려도 바닥을 뚫지 않는다', () => {
+  let said = ''; const toy = waxStar(new Group(), () => {}, text => { said = text; }), [ball] = toy.parts;
+  for (let t = 0; !said && t < 60; t++) {
+    const d = ball.press(ball.shards.find(s => s.state < 2).dir); toy.turn(.5, .3);
+    for (let i = 0; i < 60; i++) toy.step(1 / 60);
+    d.held = false;
+    for (const s of ball.shards) assert.ok(s.pos.y > -1.06, `바닥 아래 조각 ${s.pos.y}`);
+  }
+  assert.match(said, /왁뿌볼2를/);
+  for (let i = 0; i < 600; i++) toy.step(1 / 60);
+  assert.ok(ball.shards.every(s => s.rest), `안 멈춘 조각 ${ball.shards.filter(s => !s.rest).length}`);
 });

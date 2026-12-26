@@ -33,6 +33,12 @@ export function createSound(ctx) {
       for (let i = 0, u = t; i < 3; i++) grain(u += R(.003, .016), { f: R(3500, 8200), q: 2.5, dur: R(.01, .026), gain: R(.8, 2.2), pan });
       tone(t, R(260, 520) / size, 130, .05, .3);
     },
+    crumble(size = 1, x = 0) {           // 두껍고 거친 껍질: 왁스보다 낮고 퍼석하게 '오독'
+      const t = ctx.currentTime + R(0, .04), pan = x * .5;
+      grain(t, { f: R(900, 1700) / size, q: 1.2, dur: R(.05, .09) * size, gain: R(2.5, 4), pan });
+      for (let i = 0, u = t; i < 5; i++) grain(u += R(.006, .024), { f: R(1300, 3400), q: 2, dur: R(.012, .035), gain: R(.8, 2.4), pan });
+      tone(t, R(150, 260) / size, 80, .07, .5);
+    },
     land(speed = 1, x = 0) { grain(ctx.currentTime, { f: R(4200, 7500), q: 5, dur: .045, gain: Math.min(7, speed * 2.2), pan: x * .4 }); },
     thud() { const t = ctx.currentTime; tone(t, 150, 55, .2, 2); grain(t, { type: 'lowpass', f: 900, to: 200, dur: .1, gain: 2.5 }); },
     glass(size = 1, x = 0) {             // 설탕 껍질: 왁스보다 높고 유리처럼 울린다
