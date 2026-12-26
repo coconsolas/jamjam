@@ -193,13 +193,15 @@ export function slangi(root, say) {
   beads.frustumCulled = false; body.add(back, beads); root.add(body);
   const lay = () => { soft.size.forEach((r, i) => beads.setMatrixAt(i, m4.makeScale(r, r, r).setPosition(soft.at[i * 3], soft.at[i * 3 + 1], soft.at[i * 3 + 2]))); beads.instanceMatrix.needsUpdate = true; };
   lay();
-  let side = 0, rest = 0;
+  let side = 0, wait = 0;
   return {
     name: '슬랑이', hint: '꾹 누른 채 문질러 보세요. 속에 든 알갱이가 사각거려요.', view: { y: -.02, half: 1.3 },
     ...plump(lump, FLOOR + .78, dt => {
       soft.step(dt); lump.draw(); if (!soft.still) lay();
-      rest -= dt; if (soft.stir > .5 && rest <= 0) { say('crunch', side, Math.min(1, .25 + soft.stir / 8)); soft.stir = 0; rest = .05; }   // 알갱이가 움직인 만큼 사각거린다
-    }, { press: x => { side = x; say('goo', x, .45); }, end: x => say('goo', x, .2), land: () => { say('goo', 0, .5); say('crunch', 0, .8); } }),
+      if ((wait += dt) < .06) return;
+      const speed = soft.stir / wait; soft.stir = wait = 0;
+      if (speed > (soft.dents.some(n => n.held) ? 13 : 26)) say('crunch', side, Math.min(1, speed / 45));   // 알갱이가 빠르게 밀릴 때만 사각거린다. 손을 떼면 금방 잦아든다
+    }, { press: x => { side = x; say('goo', x, .45); say('crunch', x, .35); }, end: x => say('goo', x, .2), land: () => { say('goo', 0, .5); say('crunch', 0, .8); } }),
     dispose() { body.geometry.dispose(); beads.geometry.dispose(); beads.dispose(); }, soft,
   };
 }
