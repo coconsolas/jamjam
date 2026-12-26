@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';
 import { FLOOR } from './ball.js';
 import { waxBall, squishy, slime, tanghulu, slangi, waxStar, blueSwitch, keycaps, redcaps, browncaps, pebbles, butter, spirals, pong, lighterGas } from './toys.js';
 import { createSound } from './sound.js';
-import { createDial } from './dial.js';
+import { createMenu } from './menu.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage'), hint = $('hint'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -22,7 +22,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMa
 floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR; floor.receiveShadow = true;
 scene.add(sun, floor);
 
-const dial = createDial($('dial'), [$('menuL'), $('menuR')], calm);
+const menu = createMenu($('bar'), [$('menuL'), $('menuR')], calm);
 let sound, muted = false;
 const say = (name, ...args) => sound?.[name](...args);
 
@@ -35,7 +35,7 @@ function take(id, drop = true) {         // 같은 버튼을 다시 누르면 �
   room = new THREE.Group(); scene.add(room);
   const lit = on => { for (const b of [$(id), $('menuL'), $('menuR')]) b.classList.toggle('call', on); };
   for (const b of document.querySelectorAll('.call')) b.classList.remove('call');
-  toy = TOYS[id](room, say, text => { hint.textContent = text; dial.show($(id)); lit(true); });
+  toy = TOYS[id](room, say, text => { hint.textContent = text; menu.reveal($(id)); lit(true); });
   for (const k in TOYS) $(k).setAttribute('aria-pressed', k === id);
   $('name').textContent = toy.name; hint.textContent = toy.hint;
   bounced = 0; dropV = 0; dropY = drop && !calm ? 2.6 : 0; toy.lift(dropY); fit();
@@ -76,7 +76,7 @@ $('start').addEventListener('click', () => {
   const AC = window.AudioContext || window.webkitAudioContext;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   if (AC) { audio = new AC(); wake(); sound = createSound(audio); }
-  $('start').hidden = true; for (const id of ['dial', 'menuL', 'menuR']) $(id).hidden = false; take('fresh'); stage.focus({ preventScroll: true });
+  $('start').hidden = true; for (const id of ['bar', 'menuL', 'menuR']) $(id).hidden = false; take('fresh'); stage.focus({ preventScroll: true });
 });
 for (const id in TOYS) $(id).addEventListener('click', () => take(id));
 $('mute').addEventListener('click', () => {
@@ -91,7 +91,7 @@ function fall(dt) {                      // 새 장난감이 툭 떨어진다
   if (dropY <= 0) { dropY = 0; dropV = bounced++ < 2 ? -dropV * .3 : 0; if (bounced < 3) toy.land(bounced - 1); }
   toy.lift(dropY);
 }
-function frame(dt) { dial.step(dt); fall(dt); toy.step(dt); renderer.render(scene, camera); }
+function frame(dt) { fall(dt); toy.step(dt); renderer.render(scene, camera); }
 function fit() {
   const w = stage.clientWidth, h = stage.clientHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h;
