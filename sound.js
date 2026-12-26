@@ -83,6 +83,22 @@ export function createSound(ctx) {
       grain(t, { f: 2300 * k, q: 3, dur: .016, gain: 8.5 * speed, pan: x * .4 }); grain(t, { f: 5200 * k, q: 2, dur: .008, gain: 4 * speed, pan: x * .4 });
       tone(t, 820 * k, 700 * k, .014, .26 * speed);
     },
+    ping(x = 0) {                        // 금속 라이터 뚜껑이 열릴 때: 길게 울리는 맑은 '퐁'
+      const t = ctx.currentTime, k = R(.99, 1.01);
+      grain(t, { f: 5200, q: 2, dur: .012, gain: 4, pan: x * .4 });
+      for (const [f, d, g] of [[1480, .5, .1], [2637, 1.5, .2], [2649, 1.3, .1], [4190, .9, .11], [6270, .5, .07], [8900, .25, .04]]) tone(t, f * k, f * k * .9995, d, g);
+    },
+    shut(x = 0) {                        // 뚜껑이 닫힐 때: 묵직한 금속 '탁'
+      const t = ctx.currentTime;
+      grain(t, { f: 2600, q: 1.5, dur: .025, gain: 5, pan: x * .4 }); tone(t, 300, 170, .07, .7); tone(t, 1480, 1470, .09, .12); tone(t, 3300, 3280, .06, .08);
+    },
+    flint(x = 0, force = 1) {            // 부싯돌을 긁는 '치익'. 톱니가 드르륵 지나간 뒤 불티 소리가 남는다
+      const t = ctx.currentTime, pan = x * .4;
+      for (let i = 0; i < 9 * force; i++) grain(t + i * .009, { f: R(3200, 5200), q: 2, dur: .014, gain: 1.9 * (.5 + force / 2), pan });
+      grain(t + .02, { f: 3800, to: 7600, q: 1, dur: .1 + .24 * force, gain: 1.2 * (.5 + force / 2), pan, attack: .02 });
+    },
+    ignite(x = 0) { grain(ctx.currentTime + .03, { type: 'lowpass', f: 900, to: 220, dur: .3, gain: 2.6, pan: x * .4, attack: .04 }); },   // 불이 붙는 '훅'
+    out(x = 0) { grain(ctx.currentTime, { type: 'lowpass', f: 700, to: 200, dur: .1, gain: 1.6, pan: x * .4, attack: .01 }); },
     puff(x = 0) {                        // 말랑이를 누를 때: 공기가 빠지는 '푸욱'
       const t = ctx.currentTime, pan = x * .4;
       grain(t, { type: 'lowpass', f: 1100, to: 260, q: .8, dur: .42, gain: 1.5, pan, attack: .04 }); tone(t, 130, 62, .24, .7);

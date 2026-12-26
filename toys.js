@@ -1,4 +1,4 @@
-// 장난감 열세 가지. 모두 같은 약속을 지킨다:
+// 장난감 열다섯 가지. 모두 같은 약속을 지킨다:
 // name, hint, view{y, half, wide, high} 볼 높이와 필요한 반높이, 너비(왁뿌볼이 1), 내려다보는 정도, press(ray, x) → 손짓{move, end} 또는 null,
 // turn(dx, dy), at() 키보드로 누를 자리, lift(y) 떨어지는 동안의 높이, land(n), step(dt), dispose()
 import * as THREE from 'three';
@@ -21,6 +21,11 @@ const MAT = {
   berryButter: phys({ color: '#ff8ba6', roughness: .35, clearcoat: .5, clearcoatRoughness: .3 }),
   violet: phys({ color: '#7a3cf0', roughness: .34, metalness: .25, clearcoat: .3 }),
   mint: phys({ color: '#12c4a8', roughness: .34, metalness: .25, clearcoat: .3 }),
+  lacquer: phys({ color: '#241a4d', roughness: .12, clearcoat: 1, clearcoatRoughness: .04 }),
+  gold: phys({ color: '#f0ad45', roughness: .24, metalness: .6 }),
+  steel: phys({ color: '#cfd6de', roughness: .3, metalness: .55 }),
+  shell: phys({ color: '#0fa3c4', roughness: .1, clearcoat: 1, transparent: true, opacity: .42 }),
+  fluid: phys({ color: '#0a7fa8', roughness: .2 }),
   pig: phys({ vertexColors: true, roughness: .55, clearcoat: .25, clearcoatRoughness: .45, sheen: .6, sheenColor: '#ffd9e0', sheenRoughness: .5 }),
   dark: phys({ color: '#3a0f1c', roughness: .15, clearcoat: 1 }),
   slime: phys({ color: '#18a9e0', roughness: .12, clearcoat: 1, clearcoatRoughness: .05, emissive: '#0a86d8', emissiveIntensity: .22 }),
@@ -45,8 +50,8 @@ const MAT = {
   sugar: phys({ color: '#fff4ea', roughness: .04, transparent: true, opacity: .05, depthWrite: false, envMapIntensity: 1.6 }),
 };
 const STONES = ['#7d8a96', '#d8d0c0', '#a9b0b3', '#5c6672', '#c49a86'].map(color => phys({ color, roughness: .32, clearcoat: .6, clearcoatRoughness: .25 }));   // 물에 젖은 조약돌
-// 설탕, 슬랑이 겉, 청축 뚜껑은 속이 비치지만 빛나는 자리는 또렷해야 유리처럼 보인다
-MAT.sugar.onBeforeCompile = MAT.clear.onBeforeCompile = MAT.gel.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp(diffuseColor.a + max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)) * 1.1, 0., 1.);\n#include <opaque_fragment>'); };
+// 설탕, 슬랑이 겉, 청축 뚜껑, 라이터 통은 속이 비치지만 빛나는 자리는 또렷해야 유리처럼 보인다
+MAT.sugar.onBeforeCompile = MAT.clear.onBeforeCompile = MAT.shell.onBeforeCompile = MAT.gel.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp(diffuseColor.a + max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)) * 1.1, 0., 1.);\n#include <opaque_fragment>'); };
 
 // 민트초코 껍질: 오돌토돌한 요철과 초콜릿 점. 조각이 떨어져도 무늬가 따라가도록 깨지기 전 자리(spot)로 그린다.
 MAT.crust.onBeforeCompile = s => {
@@ -555,3 +560,86 @@ export function spirals(root, say) {
     dispose() { for (const o of two) { o.mesh.geometry.dispose(); o.grip.geometry.dispose(); } }, two,
   };
 }
+
+// 라이터 불꽃과 불티. 겹친 물방울 세 개가 일렁인다.
+class Flame {
+  constructor(parent, x, y) {
+    const clock = this.clock = { value: 0 }, line = Array.from({ length: 25 }, (_, i) => { const t = i / 24; return new THREE.Vector2(.19 * Math.sin(Math.PI * t ** .6) * (1 - t) ** .3 + 1e-4, t); });
+    this.group = new THREE.Group(); this.group.position.set(x, y, 0); this.group.scale.setScalar(0); this.group.visible = false; parent.add(this.group);
+    this.geo = new THREE.LatheGeometry(line, 20); this.lit = false; this.size = 0; this.bits = [];
+    this.mats = [['#ff4a12', .9, 1, 1], ['#ffd21f', .95, .7, .72], ['#fffbe0', 1, .42, .45], ['#2f7bff', .55, .8, .2]].map(([color, opacity, w, h], i) => {
+      const mat = new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, toneMapped: false }), m = new Mesh(this.geo, mat);
+      mat.onBeforeCompile = s => { s.uniforms.clock = clock; s.vertexShader = 'uniform float clock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat up = position.y * modelMatrix[1][1]; transformed.x += (sin(clock * 11. - up * 7.) * .06 + sin(clock * 5.3) * .05) * up * up * 1.6;'); };
+      m.scale.set(w, h, w); m.position.y = .02 * i; m.renderOrder = i + 1; this.group.add(m); return mat;
+    });
+    this.light = new THREE.PointLight('#ff9a3c', 0, 5, 1.6); this.light.position.set(x, y + .35, .3); parent.add(this.light);
+    this.dot = new THREE.SphereGeometry(.018, 6, 5); this.hot = new THREE.MeshBasicMaterial({ color: '#ff5a00', toneMapped: false }); this.sparks = new THREE.InstancedMesh(this.dot, this.hot, 14); this.sparks.frustumCulled = false; parent.add(this.sparks);
+    this.from = new Vector3(x, y, .05); this.step(0);
+  }
+  spark(x = this.from.x) { this.bits = Array.from({ length: 14 }, () => ({ p: this.from.clone().setX(x), v: new Vector3((Math.random() - .5) * 2.6, .6 + Math.random() * 2, (Math.random() - .3) * 2), t: .18 + Math.random() * .3 })); }
+  step(dt) {
+    this.clock.value += dt; this.size += ((this.lit ? 1 : 0) - this.size) * (1 - Math.exp(-dt * (this.lit ? 14 : 22)));
+    const s = this.size, t = this.clock.value; this.group.visible = s > .02;
+    this.group.scale.set(s, s * (.78 + .05 * Math.sin(t * 17) + .04 * Math.sin(t * 7.1)), s); this.light.intensity = s * (3 + .5 * Math.sin(t * 13));
+    for (let i = 0; i < 14; i++) { const b = this.bits[i]; if (b) { b.t -= dt; b.v.y -= 7 * dt; b.p.addScaledVector(b.v, dt); } const k = b && b.t > 0 ? Math.min(1, b.t * 8) : 0; this.sparks.setMatrixAt(i, m4.makeScale(k, k, k).setPosition(b ? b.p : v.set(0, 0, 0))); }
+    this.sparks.instanceMatrix.needsUpdate = true;
+  }
+  dispose() { this.geo.dispose(); this.dot.dispose(); this.hot.dispose(); this.mats.forEach(m => m.dispose()); this.sparks.dispose(); }
+}
+// 라이터 두 가지가 함께 쓰는 부분. build는 부품을 만들고 { down, up, step }을 돌려준다
+const lighter = (name, hint, view, build) => (root, say) => {
+  const body = new THREE.Group(), made = [], caster = new THREE.Raycaster(); root.add(body); body.rotation.y = -.35;
+  const put = (g, mat, x, y, z = 0, to = body) => { const m = new Mesh(g, mat); made.push(g); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = !mat.transparent; to.add(m); return m; };
+  const box = (w, h, d, r, ...rest) => put(new RoundedBoxGeometry(w, h, d, 4, r), ...rest);
+  const wheel = (r, w, mat, x, y, z, to) => { const g = new THREE.CylinderGeometry(r, r, w, 28).toNonIndexed().rotateX(Math.PI / 2); g.computeVertexNormals(); return put(g, mat, x, y, z, to); };   // 각진 면이 톱니처럼 보인다
+  const it = build(body, { put, box, wheel }, say);
+  return {
+    name, hint, view,
+    press(ray, x) { body.updateMatrixWorld(); caster.ray.copy(ray); if (!caster.intersectObject(body, true).length) return null; it.down(x); return { move() {}, end() { it.up?.(x); } }; },
+    turn(dx) { body.rotation.y += dx; }, at: () => new Vector3(0, -.3, 0),
+    lift(y) { body.position.y = y; }, land(k) { say('bottom', 0, 1 / (k + 1)); },
+    step(dt) { it.step(dt); it.flame.step(dt); },
+    dispose() { made.forEach(g => g.dispose()); it.flame.dispose(); }, it,
+  };
+};
+
+export const dupont = lighter('라이터(듀퐁)', '누르면 뚜껑이 열리고, 또 누르면 불이 붙어요. 한 번 더 누르면 닫혀요.', { y: .12, half: 1.25, wide: .92 }, (body, { box, wheel, put }, say) => {
+  box(.86, 1.2, .4, .05, MAT.lacquer, 0, -.38); box(.9, .07, .44, .03, MAT.gold, 0, -.965); box(.9, .07, .44, .03, MAT.gold, 0, .2);
+  const lid = new THREE.Group(); lid.position.set(-.44, .24, 0); body.add(lid);
+  box(.9, .06, .44, .03, MAT.gold, .44, .035, 0, lid); box(.86, .44, .4, .05, MAT.lacquer, .44, .26, 0, lid); box(.9, .06, .44, .03, MAT.gold, .44, .49, 0, lid);
+  put(new THREE.CylinderGeometry(.035, .035, .4, 14).rotateX(Math.PI / 2), MAT.gold, -.45, .235);
+  box(.5, .2, .3, .03, MAT.gold, .02, .32); box(.2, .1, .2, .02, MAT.steel, -.06, .45);
+  const roller = wheel(.11, .26, MAT.gold, .29, .37, 0), flame = new Flame(body, -.06, .48);
+  let stage = 0, turn = 0, v = 0, spin = 0;   // stage: 0 닫힘, 1 열림, 2 불
+  return {
+    flame, get stage() { return stage; }, get open() { return turn; },
+    down(x) {
+      stage = (stage + 1) % 3;
+      if (stage === 1) say('ping', x); else if (stage === 2) { say('flint', x, .45); say('ignite', x); flame.spark(.2); flame.lit = true; spin = 9; } else flame.lit = false;
+    },
+    step(dt) {
+      const goal = stage ? 2.05 : 0, was = turn; v += ((goal - turn) * (stage ? 130 : 210) - v * (stage ? 13 : 16)) * dt; turn += v * dt;
+      if (turn < 0) { turn = 0; if (was > 0 && v < -1) say('shut', 0); v = 0; }
+      lid.rotation.z = turn; roller.rotation.z -= spin * dt; spin *= Math.exp(-dt * 6);
+    },
+  };
+});
+
+export const lighterGas = lighter('라이터(치익)', '꾹 누르고 있으면 치익 하고 불이 붙고, 떼면 꺼져요.', { y: .12, half: 1.25, wide: .92 }, (body, { box, wheel, put }, say) => {
+  box(.66, 1.4, .4, .13, MAT.shell, 0, -.3).renderOrder = 1; box(.52, .86, .27, .08, MAT.fluid, 0, -.5); put(new THREE.CylinderGeometry(.03, .03, 1.1, 10), MAT.white, -.12, -.3);
+  box(.68, .1, .42, .05, MAT.white, 0, .42);
+  box(.36, .34, .4, .04, MAT.steel, -.15, .62);
+  const wheels = [-.09, .09].map(z => wheel(.135, .07, MAT.steel, .15, .62, z)); wheels.push(wheel(.115, .1, MAT.black, .15, .62, 0));
+  const lever = box(.3, .1, .3, .04, MAT.red, .27, .5), flame = new Flame(body, -.15, .78);
+  let held = 0, spin = 0, dip = 0, wait = 0;
+  return {
+    flame,
+    down(x) { held++; say('flint', x, 1); flame.spark(.02); spin = 26; wait = .09; },
+    up() { held--; if (!held) { if (flame.lit) say('out', 0); flame.lit = false; } },
+    step(dt) {
+      if (held && !flame.lit && (wait -= dt) <= 0) { flame.lit = true; say('ignite', 0); }   // 불티가 먼저 튀고 곧 불이 붙는다
+      for (const w of wheels) w.rotation.z -= spin * dt; spin *= Math.exp(-dt * 9);
+      dip += ((held ? 1 : 0) - dip) * (1 - Math.exp(-dt * 30)); lever.position.y = .5 - dip * .06; lever.rotation.z = -dip * .22;
+    },
+  };
+});
