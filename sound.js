@@ -98,7 +98,7 @@ export function createSound(ctx) {
       grain(t + .02, { f: 3800, to: 7600, q: 1, dur: .1 + .24 * force, gain: 1.2 * (.5 + force / 2), pan, attack: .02 });
     },
     ignite(x = 0) { grain(ctx.currentTime + .03, { type: 'lowpass', f: 900, to: 220, dur: .3, gain: 2.6, pan: x * .4, attack: .04 }); },   // 불이 붙는 '훅'
-    out(x = 0) { grain(ctx.currentTime, { type: 'lowpass', f: 700, to: 200, dur: .1, gain: 1.6, pan: x * .4, attack: .01 }); },
+    snuff(x = 0) { grain(ctx.currentTime, { type: 'lowpass', f: 700, to: 200, dur: .1, gain: 1.6, pan: x * .4, attack: .01 }); },
     puff(x = 0) {                        // 말랑이를 누를 때: 공기가 빠지는 '푸욱'
       const t = ctx.currentTime, pan = x * .4;
       grain(t, { type: 'lowpass', f: 1100, to: 260, q: .8, dur: .42, gain: 1.5, pan, attack: .04 }); tone(t, 130, 62, .24, .7);

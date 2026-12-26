@@ -1,7 +1,7 @@
-// 화면 아래에 한 줄로 놓이는 메뉴. '메뉴' 버튼을 누르면 올라오고, 넘치는 버튼은 옆으로 밀어서 본다.
-export function createMenu(bar, openers, calm) {
+// 화면 아래에 늘 떠 있는 한 줄 메뉴. 넘치는 버튼은 옆으로 밀어서 본다.
+export function createMenu(bar, calm) {
   const items = [...bar.children];
-  let left = false, drag = null, moved = false;
+  let drag = null, moved = false;
 
   const reveal = b => bar.scrollTo({ left: b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2, behavior: calm ? 'auto' : 'smooth' });
 
@@ -23,26 +23,5 @@ export function createMenu(bar, openers, calm) {
     const b = items[(i + d + items.length) % items.length];
     e.preventDefault(); b.focus({ preventScroll: true }); reveal(b);
   });
-  for (const o of openers) o.addEventListener('click', e => {
-    if ((o.dataset.side === 'left') !== left) return side(!left);   // 빈 구석을 누르면 '메뉴' 버튼만 옮겨 온다
-    show(o);
-    if (!e.detail) { const b = items.find(b => b.ariaPressed === 'true'); b.focus({ preventScroll: true }); reveal(b); }   // 키보드로 열었을 때
-  });
-  // 메뉴 바깥을 만지면 닫는다. 그 터치는 막지 않으므로 볼은 바로 눌린다.
-  addEventListener('pointerdown', e => { if (!bar.contains(e.target)) show(null); }, true);
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !bar.inert) { show(null); openers.find(o => (o.dataset.side === 'left') === left).focus(); } });
-
-  function side(l) {
-    left = l;
-    for (const o of openers) {
-      const here = (o.dataset.side === 'left') === l;
-      o.classList.toggle('away', !here); o.setAttribute('aria-label', here ? '메뉴' : '메뉴 버튼을 이쪽으로 옮기기');
-    }
-  }
-  function show(by) {                    // by: 누른 '메뉴' 버튼. null이면 닫는다
-    bar.inert = !by; bar.classList.toggle('shut', !by);
-    for (const o of openers) { o.classList.toggle('gone', !!by); o.setAttribute('aria-expanded', o === by); }
-  }
-  side(false); show(null);
   return { reveal };
 }

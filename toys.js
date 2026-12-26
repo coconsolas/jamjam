@@ -635,7 +635,7 @@ export const lighterGas = lighter('라이터(치익)', '꾹 누르고 있으면 
   return {
     flame,
     down(x) { held++; say('flint', x, 1); flame.spark(.02); spin = 26; wait = .09; },
-    up() { held--; if (!held) { if (flame.lit) say('out', 0); flame.lit = false; } },
+    up() { held--; if (!held) { if (flame.lit) say('snuff', 0); flame.lit = false; } },
     step(dt) {
       if (held && !flame.lit && (wait -= dt) <= 0) { flame.lit = true; say('ignite', 0); }   // 불티가 먼저 튀고 곧 불이 붙는다
       for (const w of wheels) w.rotation.z -= spin * dt; spin *= Math.exp(-dt * 9);
