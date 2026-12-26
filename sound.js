@@ -48,6 +48,21 @@ export function createSound(ctx) {
       for (let i = 0; i < 2; i++) { const f = R(2600, 5200) / size; tone(t + R(0, .012), f, f * .985, R(.05, .11), R(.05, .11)); }
     },
     chip(speed = 1, x = 0) { const f = R(4200, 7600), t = ctx.currentTime; tone(t, f, f * .99, .05, Math.min(.09, speed * .02)); grain(t, { f, q: 6, dur: .03, gain: Math.min(4, speed), pan: x * .4 }); },
+    click() {                            // 청축을 누를 때: 얇고 높은 '딸깍'. 아주 짧은 두 번의 부딪힘
+      const t = ctx.currentTime, k = R(.96, 1.04);
+      grain(t, { f: 4300 * k, q: 1.8, dur: .014, gain: 15 }); grain(t + .0035, { f: 7600 * k, q: 1.5, dur: .009, gain: 13 });
+      tone(t, 3650 * k, 3500 * k, .022, .34); tone(t + .003, 5400 * k, 5300 * k, .014, .2); tone(t, 1250 * k, 900 * k, .012, .25);
+    },
+    unclick() {                          // 뗄 때: 조금 작고 낮은 '깍'
+      const t = ctx.currentTime, k = R(.96, 1.04);
+      grain(t, { f: 3500 * k, q: 1.8, dur: .012, gain: 10 }); grain(t + .003, { f: 6300 * k, q: 1.5, dur: .008, gain: 8 });
+      tone(t, 2950 * k, 2850 * k, .02, .24);
+    },
+    bottom(x = 0, force = 1) {           // 바닥이나 천장에 닿는 플라스틱 '탁'
+      const t = ctx.currentTime, k = R(.95, 1.05);
+      grain(t, { type: 'lowpass', f: 2200, to: 500, dur: .035, gain: 4.5 * force }); grain(t, { f: 1900 * k, q: 2, dur: .018, gain: 2 * force });
+      tone(t, 270 * k, 160, .045, 1 * force);
+    },
     puff(x = 0) {                        // 말랑이를 누를 때: 공기가 빠지는 '푸욱'
       const t = ctx.currentTime, pan = x * .4;
       grain(t, { type: 'lowpass', f: 1100, to: 260, q: .8, dur: .42, gain: 1.5, pan, attack: .04 }); tone(t, 130, 62, .24, .7);

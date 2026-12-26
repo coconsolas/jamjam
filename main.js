@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';
 import { FLOOR } from './ball.js';
-import { waxBall, squishy, slime, tanghulu, slangi, waxStar } from './toys.js';
+import { waxBall, squishy, slime, tanghulu, slangi, waxStar, blueSwitch } from './toys.js';
 import { createSound } from './sound.js';
 import { createDial } from './dial.js';
 
@@ -27,7 +27,7 @@ let sound, muted = false;
 const say = (name, ...args) => sound?.[name](...args);
 
 // 장난감 바꾸기 ---------------------------------------------------------
-const TOYS = { fresh: waxBall, squishy, slime, tanghulu, slangi, star: waxStar };   // 메뉴 버튼 id → 장난감
+const TOYS = { fresh: waxBall, squishy, slime, tanghulu, slangi, star: waxStar, blue: blueSwitch };   // 메뉴 버튼 id → 장난감
 let toy, room, dropY = 0, dropV = 0, bounced = 0;
 function take(id, drop = true) {         // 같은 버튼을 다시 누르면 새것이 나온다
   for (const k of [...presses.keys()]) end(k);
@@ -95,8 +95,8 @@ function frame(dt) { dial.step(dt); fall(dt); toy.step(dt); renderer.render(scen
 function fit() {
   const w = stage.clientWidth, h = stage.clientHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h;
-  const { y, half, wide = 1 } = toy.view, far = Math.max(half * 5.5, 5.4 * wide / camera.aspect);
-  camera.position.set(0, y + .12 + far * .3, far); camera.lookAt(0, y, 0); camera.updateProjectionMatrix();
+  const { y, half, wide = 1, high = .3 } = toy.view, far = Math.max(half * 5.5, 5.4 * wide / camera.aspect);
+  camera.position.set(0, y + .12 + far * high, far); camera.lookAt(0, y, 0); camera.updateProjectionMatrix();
 }
 take('fresh', false); hint.textContent = '소리가 나는 장난감이에요. 소리를 켜고 시작하세요.';
 new ResizeObserver(fit).observe(stage);

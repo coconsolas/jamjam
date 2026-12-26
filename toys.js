@@ -1,8 +1,9 @@
-// 장난감 여섯 가지. 모두 같은 약속을 지킨다:
-// name, hint, view{y, half, wide} 볼 높이와 필요한 반높이, 너비(왁뿌볼이 1), press(ray, x) → 손짓{move, end} 또는 null,
+// 장난감 일곱 가지. 모두 같은 약속을 지킨다:
+// name, hint, view{y, half, wide, high} 볼 높이와 필요한 반높이, 너비(왁뿌볼이 1), 내려다보는 정도, press(ray, x) → 손짓{move, end} 또는 null,
 // turn(dx, dy), at() 키보드로 누를 자리, lift(y) 떨어지는 동안의 높이, land(n), step(dt), dispose()
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/RoundedBoxGeometry.js';
 import { Ball, Soft, WAX, FLOOR } from './ball.js';
 import { Slime } from './slime.js';
 import { Slangi } from './slangi.js';
@@ -22,13 +23,18 @@ const MAT = {
   seed: phys({ color: '#ffd774', roughness: .5 }),
   grape: phys({ color: '#8fb83a', roughness: .22, clearcoat: .7, emissive: '#7a9a20', emissiveIntensity: .15 }),
   orange: phys({ color: '#ff8412', roughness: .5, clearcoat: .3 }),
+  black: phys({ color: '#24262e', roughness: .5, clearcoat: .2 }),
+  blue: phys({ color: '#1d74e8', roughness: .3, clearcoat: .5 }),
+  white: phys({ color: '#f6f8ff', roughness: .4 }),
+  metal: phys({ color: '#f0b95a', roughness: .25, metalness: 1 }),
+  clear: phys({ color: '#f4f8ff', roughness: .06, transparent: true, opacity: .34, depthWrite: false, envMapIntensity: 1.4 }),
   wood: phys({ color: '#d9a25c', roughness: .7 }),
   gel: phys({ vertexColors: true, roughness: .1, clearcoat: 1, clearcoatRoughness: .04, transparent: true, opacity: .4 }),
   gelBack: phys({ vertexColors: true, roughness: .6, side: THREE.BackSide, emissive: '#8a4dff', emissiveIntensity: .3 }),
   sugar: phys({ color: '#fff4ea', roughness: .04, transparent: true, opacity: .05, depthWrite: false, envMapIntensity: 1.6 }),
 };
-// 설탕과 슬랑이 겉은 속이 비치지만 빛나는 자리는 또렷해야 유리처럼 보인다
-MAT.sugar.onBeforeCompile = MAT.gel.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp(diffuseColor.a + max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)) * 1.1, 0., 1.);\n#include <opaque_fragment>'); };
+// 설탕, 슬랑이 겉, 청축 뚜껑은 속이 비치지만 빛나는 자리는 또렷해야 유리처럼 보인다
+MAT.sugar.onBeforeCompile = MAT.clear.onBeforeCompile = MAT.gel.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp(diffuseColor.a + max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)) * 1.1, 0., 1.);\n#include <opaque_fragment>'); };
 
 // 민트초코 껍질: 오돌토돌한 요철과 초콜릿 점. 조각이 떨어져도 무늬가 따라가도록 깨지기 전 자리(spot)로 그린다.
 MAT.crust.onBeforeCompile = s => {
@@ -338,5 +344,43 @@ export function tanghulu(root, say, done) {
       if (berry.flesh.busy || berry.ball.dents.length) plant();
     },
     dispose() { fruits.forEach(c => c.dispose()); for (const g of [wood, tip, seeds.geometry]) g.dispose(); seeds.dispose(); }, parts: fruits.map(c => c.ball),
+  };
+}
+
+export function blueSwitch(root, say) {
+  // 청축 스위치 하나. 반쯤 눌리면 안쪽 흰 부품이 툭 떨어지며 '딸깍'하고, 뗄 때 되돌아가며 한 번 더 난다.
+  const CLICK = .5, RESET = .35, TRAVEL = .36, body = new THREE.Group(), stem = new THREE.Group(), made = []; root.add(body); body.add(stem); body.rotation.y = .5;
+  const box = (w, h, d, y, mat, to = body, r = .05) => {
+    const g = new RoundedBoxGeometry(w, h, d, 3, r), m = new Mesh(g, mat); made.push(g);
+    m.position.y = y; m.castShadow = m.receiveShadow = !mat.transparent; to.add(m); return m;
+  };
+  box(1.56, .66, 1.56, -.67, MAT.black, body, .08); box(1.76, .13, 1.76, -.32, MAT.black);
+  const lid = box(1.5, .76, 1.5, .12, MAT.clear, body, .1), p = lid.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) { const k = 1 - .26 * (p.getY(i) / .76 + .5); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }   // 위로 갈수록 좁다
+  lid.castShadow = true;
+  box(.78, .46, .6, .17, MAT.blue, stem); box(.56, .56, .19, .68, MAT.blue, stem, .035); box(.19, .56, .56, .68, MAT.blue, stem, .035);
+  const jacket = box(.9, .17, .7, 0, MAT.white), leaf = box(.05, .5, .34, -.02, MAT.metal, body, .02); leaf.position.x = .54;
+  const caster = new THREE.Raycaster();
+  let t = 0, held = 0, full = true, snapped = false, slid = 0, high = 0;   // t: 눌린 정도 0~1. full: 톡 쳐도 끝까지 눌린다
+  return {
+    name: '청축', hint: '눌렀다 떼 보세요. 누를 때도 뗄 때도 딸깍해요.', view: { y: -.12, half: 1.05, wide: .95, high: .55 },
+    press(ray) {
+      body.updateMatrixWorld(); caster.ray.copy(ray); if (!caster.intersectObject(body, true).length) return null;
+      held++; full = false; return { move() {}, end() { held--; } };
+    },
+    turn(dx) { body.rotation.y += dx; }, at: () => new Vector3(0, .5, 0),
+    lift(y) { high = y; }, land(k) { say('bottom', 0, .9 / (k + 1)); },
+    step(dt) {
+      const was = t;
+      if (held || !full) t = Math.min(1, t + dt * (t > .34 && t < CLICK ? 9 : 20));   // 딸깍 직전에 살짝 걸린다
+      else t = Math.max(0, t - dt * 14);
+      if (!snapped && t >= CLICK) { snapped = true; say('click'); }
+      if (was < 1 && t === 1) { full = true; say('bottom'); }
+      if (snapped && t < RESET) { snapped = false; say('unclick'); }
+      if (was > 0 && t === 0) say('bottom', 0, .35);
+      slid += ((snapped ? 1 : 0) - slid) * (1 - Math.exp(-dt * 70));
+      stem.position.y = -t * TRAVEL; jacket.position.y = .02 - slid * .2; body.position.y = high;
+    },
+    dispose() { made.forEach(g => g.dispose()); },
   };
 }
