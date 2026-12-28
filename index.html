@@ -25,11 +25,9 @@ button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
 #bar button:focus-visible{outline:4px solid var(--ink);outline-offset:2px}
 .intro header{inset:0 0 88px;display:grid;place-content:center;justify-items:center;text-align:center}
 .intro p{margin-top:14px;font-size:clamp(20px,2.4vw,24px)}
-.intro.read header{animation:away .4s 3.2s both}
-.intro.read #bar button{animation:hop .7s 1.8s}
-@keyframes away{to{opacity:0}}
-@keyframes hop{30%{transform:translateY(-14px)}60%{transform:none}80%{transform:translateY(-5px)}}
-@media(prefers-reduced-motion:reduce){.intro.read #bar button{animation:none}}
+.intro #bar button{animation:hop 4s 1.5s infinite}
+@keyframes hop{0%,18%,100%{transform:none}6%{transform:translateY(-14px)}12%{transform:none}15%{transform:translateY(-5px)}}
+@media(prefers-reduced-motion:reduce){.intro #bar button{animation:none}}
 .call{background:var(--jam)!important;color:#fff!important}
 [hidden]{display:none!important}
 </style>

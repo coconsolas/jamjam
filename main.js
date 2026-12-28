@@ -42,7 +42,7 @@ function take(id, drop = true) {         // 같은 버튼을 다시 누르면 �
 }
 
 // 누르기와 돌리기 -------------------------------------------------------
-const intro = () => document.body.classList.contains('intro');   // 첫 안내가 떠 있는 동안. 이때 화면을 누르면 볼이 바로 나온다
+const intro = () => document.body.classList.contains('intro');   // 첫 안내가 떠 있는 동안. 메뉴를 눌러야 장난감이 나온다
 const presses = new Map(), caster = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function aim(x, y) {                     // 화면 좌표 → 카메라에서 나가는 선
   const b = stage.getBoundingClientRect();
@@ -51,7 +51,7 @@ function aim(x, y) {                     // 화면 좌표 → 카메라에서 �
 }
 function begin(id, ray, x, y) { presses.set(id, { x, y, touch: toy.press(ray, x / innerWidth * 2 - 1) }); }
 function end(id) { const p = presses.get(id); presses.delete(id); p?.touch?.end(); }
-stage.addEventListener('pointerdown', e => { if (intro()) return take('fresh'); stage.setPointerCapture(e.pointerId); begin(e.pointerId, aim(e.clientX, e.clientY), e.clientX, e.clientY); });
+stage.addEventListener('pointerdown', e => { if (intro()) return; stage.setPointerCapture(e.pointerId); begin(e.pointerId, aim(e.clientX, e.clientY), e.clientX, e.clientY); });
 stage.addEventListener('pointermove', e => {
   const p = presses.get(e.pointerId); if (!p) return;
   if (p.touch) p.touch.move(aim(e.clientX, e.clientY));
@@ -62,8 +62,9 @@ for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addE
 stage.addEventListener('contextmenu', e => e.preventDefault());
 const ARROWS = { ArrowLeft: [-.18, 0], ArrowRight: [.18, 0], ArrowUp: [0, -.18], ArrowDown: [0, .18] };
 stage.addEventListener('keydown', e => {
+  if (intro()) return;
   if (ARROWS[e.key]) { toy.turn(...ARROWS[e.key]); e.preventDefault(); }
-  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { if (intro()) return take('fresh'); caster.set(camera.position, toy.at().sub(camera.position).normalize()); begin('key', caster.ray, innerWidth / 2, 0); }
+  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { caster.set(camera.position, toy.at().sub(camera.position).normalize()); begin('key', caster.ray, innerWidth / 2, 0); }
   if (e.key === ' ') e.preventDefault();
 });
 stage.addEventListener('keyup', () => end('key'));
@@ -101,10 +102,9 @@ function fit() {
   const { y, half, wide = 1, high = .3 } = toy.view, far = Math.max(half * 5.5, 5.4 * wide / camera.aspect);
   camera.position.set(0, y + .12 + far * high, far); camera.lookAt(0, y, 0); camera.updateProjectionMatrix();
 }
-// 첫 안내를 가운데에 잠시 띄웠다가, 사라지면 볼을 꺼낸다
+// 첫 안내는 메뉴를 누를 때까지 떠 있다. 휴대폰은 첫 손가락을 뗀 뒤에야 소리를 허락하므로, 그 첫 누르기를 메뉴로 받는다
 const words = [$('name').textContent, hint.textContent];
-take('fresh', false); room.visible = false; [$('name').textContent, hint.textContent] = words; document.body.classList.add('intro', 'read');
-$('hint').parentElement.addEventListener('animationend', () => { if (intro()) take('fresh'); });
+take('fresh', false); room.visible = false; [$('name').textContent, hint.textContent] = words; document.body.classList.add('intro'); $('fresh').setAttribute('aria-pressed', false);
 new ResizeObserver(fit).observe(stage);
 let last = performance.now();
 renderer.setAnimationLoop(now => { frame(Math.min(.033, (now - last) / 1000)); last = now; });
