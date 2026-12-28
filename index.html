@@ -25,6 +25,7 @@ button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
 #bar button:focus-visible{outline:4px solid var(--ink);outline-offset:2px}
 .intro header{inset:0 0 88px;display:grid;place-content:center;justify-items:center;text-align:center}
 .intro p{margin-top:14px;font-size:clamp(20px,2.4vw,24px)}
+.intro #bar{padding-top:28px}   /* 옆으로 미는 줄은 넘친 것을 자르므로, 튀어오를 자리를 둔다 */
 .intro #bar button{animation:hop 4s 1.5s infinite}
 @keyframes hop{0%,18%,100%{transform:none}6%{transform:translateY(-14px)}12%{transform:none}15%{transform:translateY(-5px)}}
 @media(prefers-reduced-motion:reduce){.intro #bar button{animation:none}}
