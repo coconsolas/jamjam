@@ -30,6 +30,7 @@ const say = (name, ...args) => sound?.[name](...args);
 const TOYS = { fresh: waxBall, squishy, slime, tanghulu, slangi, star: waxStar, blue: blueSwitch, keycaps, redcaps, browncaps, pebbles, butter, spirals, pong, lighter: lighterGas };   // 메뉴 버튼 id → 장난감
 let toy, room, dropY = 0, dropV = 0, bounced = 0;
 function take(id, drop = true) {         // 같은 버튼을 다시 누르면 새것이 나온다
+  document.body.classList.remove('intro');
   for (const k of [...presses.keys()]) end(k);
   if (toy) { scene.remove(room); toy.dispose(); }
   room = new THREE.Group(); scene.add(room);
@@ -41,6 +42,7 @@ function take(id, drop = true) {         // 같은 버튼을 다시 누르면 �
 }
 
 // 누르기와 돌리기 -------------------------------------------------------
+const intro = () => document.body.classList.contains('intro');   // 첫 안내가 떠 있는 동안. 메뉴를 눌러야 장난감이 나온다
 const presses = new Map(), caster = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function aim(x, y) {                     // 화면 좌표 → 카메라에서 나가는 선
   const b = stage.getBoundingClientRect();
@@ -49,7 +51,7 @@ function aim(x, y) {                     // 화면 좌표 → 카메라에서 �
 }
 function begin(id, ray, x, y) { presses.set(id, { x, y, touch: toy.press(ray, x / innerWidth * 2 - 1) }); }
 function end(id) { const p = presses.get(id); presses.delete(id); p?.touch?.end(); }
-stage.addEventListener('pointerdown', e => { stage.setPointerCapture(e.pointerId); begin(e.pointerId, aim(e.clientX, e.clientY), e.clientX, e.clientY); });
+stage.addEventListener('pointerdown', e => { if (intro()) return; stage.setPointerCapture(e.pointerId); begin(e.pointerId, aim(e.clientX, e.clientY), e.clientX, e.clientY); });
 stage.addEventListener('pointermove', e => {
   const p = presses.get(e.pointerId); if (!p) return;
   if (p.touch) p.touch.move(aim(e.clientX, e.clientY));
@@ -60,6 +62,7 @@ for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addE
 stage.addEventListener('contextmenu', e => e.preventDefault());
 const ARROWS = { ArrowLeft: [-.18, 0], ArrowRight: [.18, 0], ArrowUp: [0, -.18], ArrowDown: [0, .18] };
 stage.addEventListener('keydown', e => {
+  if (intro()) return;
   if (ARROWS[e.key]) { toy.turn(...ARROWS[e.key]); e.preventDefault(); }
   if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { caster.set(camera.position, toy.at().sub(camera.position).normalize()); begin('key', caster.ray, innerWidth / 2, 0); }
   if (e.key === ' ') e.preventDefault();
@@ -69,17 +72,17 @@ stage.addEventListener('blur', () => end('key'));
 
 // 버튼 -----------------------------------------------------------------
 let audio;
-const wake = () => { if (audio && audio.state !== 'running') audio.resume(); };
-for (const t of ['pointerup', 'keydown']) addEventListener(t, wake);   // 전화 등으로 끊긴 소리를 되살린다
-function start() {                       // 소리는 첫 누르기 뒤에만 켤 수 있다
-  if ($('start').hidden) return;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}   // 듣던 노래와 섞인다. 대신 아이폰 무음 모드에서는 소리가 나지 않는다
-  if (AC) { audio = new AC(); wake(); sound = createSound(audio); sound.out.gain.value = muted ? 0 : 1; }
-  $('start').hidden = true;
+function wake() {                        // 브라우저는 첫 누르기 뒤에만 소리를 허락한다. 전화 등으로 끊긴 소리도 여기서 되살린다
+  if (!audio) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}   // 듣던 노래와 섞인다. 대신 아이폰 무음 모드에서는 소리가 나지 않는다
+    audio = new AC(); sound = createSound(audio); sound.out.gain.value = muted ? 0 : 1;
+  }
+  if (audio.state !== 'running') audio.resume();
 }
-$('start').addEventListener('click', () => { start(); take('fresh'); stage.focus({ preventScroll: true }); });
-for (const id in TOYS) $(id).addEventListener('click', () => { start(); take(id); });
+addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') wake(); }, true);   // 손가락은 뗄 때부터 허락된다
+for (const t of ['pointerup', 'keydown']) addEventListener(t, wake, true);
+for (const id in TOYS) $(id).addEventListener('click', () => take(id));
 $('mute').addEventListener('click', () => {
   muted = !muted; if (sound) sound.out.gain.value = muted ? 0 : 1;
   $('mute').textContent = muted ? '소리 켜기' : '소리 끄기';
@@ -99,7 +102,9 @@ function fit() {
   const { y, half, wide = 1, high = .3 } = toy.view, far = Math.max(half * 5.5, 5.4 * wide / camera.aspect);
   camera.position.set(0, y + .12 + far * high, far); camera.lookAt(0, y, 0); camera.updateProjectionMatrix();
 }
-take('fresh', false); hint.textContent = '소리가 나는 장난감이에요. 소리를 켜고 시작하세요.';
+// 첫 안내는 메뉴를 누를 때까지 떠 있다. 휴대폰은 첫 손가락을 뗀 뒤에야 소리를 허락하므로, 그 첫 누르기를 메뉴로 받는다
+const words = [$('name').textContent, hint.textContent];
+take('fresh', false); room.visible = false; [$('name').textContent, hint.textContent] = words; document.body.classList.add('intro'); $('fresh').setAttribute('aria-pressed', false);
 new ResizeObserver(fit).observe(stage);
 let last = performance.now();
 renderer.setAnimationLoop(now => { frame(Math.min(.033, (now - last) / 1000)); last = now; });
