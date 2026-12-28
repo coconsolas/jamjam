@@ -9,6 +9,7 @@ export const WAX = {
   count: 260, out: 1, in: .945, core: .94, shape: lump,   // shape(방향, 법선 받을 곳) → 그 방향의 반지름 배율
   dent: .2, reach: [.035, .8],           // 누르는 깊이, 깨지는 범위(처음, 깊이에 따라)
   crackAt: [.12, .45], fallAt: [.75, 1.1],   // 이만큼 상하면 금이 가고, 떨어진다 [최소, 더해지는 폭]
+  bareAt: .07,                           // 남은 껍질이 이 비율 이하이면 한꺼번에 떨어진다
   floor: FLOOR, gravity: 9, sink: true, blocks: [],   // blocks: 조각이 뚫고 지나가면 안 되는 다른 덩어리 {c, r, shape}. shape가 없으면 공
 };
 
@@ -157,7 +158,7 @@ export class Ball extends Soft {
         }
       }
     }
-    if (!this.bare && this.left <= this.shards.length * .07) {
+    if (!this.bare && this.left <= this.shards.length * this.o.bareAt) {
       this.shards.forEach(s => s.state < 2 && this.drop(s, .7));
       this.bare = this.puff = true; this.depth = Math.max(.12, this.o.dent * 1.7); this.back = [38, 7.5]; this.events.push({ type: 'bare' });
     }

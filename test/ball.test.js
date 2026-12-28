@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Ray, Vector3 } from 'three';
 import { Ball, makeShards, WAX } from '../ball.js';
-import { butter, waxStar } from '../toys.js';
+import { butter, tanghulu, waxStar } from '../toys.js';
 
 let n = 7; const rng = () => (n = n * 16807 % 2147483647) / 2147483647;
 
@@ -64,4 +64,13 @@ test('버터스틱: 하나를 누르면 납작해지고 위의 버터도 내려�
   assert.equal(said, 1); run(10);
   for (const ball of toy.parts) assert.ok(ball.shards.every(s => s.rest), `안 멈춘 조각 ${ball.shards.filter(s => !s.rest).length}`);
   assert.ok(Math.abs(low.squash - 1) < .01);
+});
+
+test('탕후루는 옆으로 돌려 가며 몇 번만 누르면 과일의 설탕이 다 깨진다', () => {
+  const toy = tanghulu(new Group(), () => {}, () => {}), run = s => { for (let i = 0; i < s * 60; i++) toy.step(1 / 60); };
+  for (const [i, y] of [1.28, .42, -.42].entries()) {
+    let taps = 0;
+    while (!toy.parts[i].bare && taps < 9) { const t = toy.press(new Ray(new Vector3(0, y, 6), new Vector3(0, 0, -1))); run(1); t.end(); run(.3); toy.turn(2.1, 0); taps++; }
+    assert.ok(taps <= 6, `${i}번 과일을 ${taps}번 눌렀다`);
+  }
 });

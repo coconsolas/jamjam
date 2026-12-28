@@ -378,7 +378,7 @@ export function tanghulu(root, say, done) {
     { y: -.42, mat: MAT.orange, coat: d => 1 / Math.sqrt(d.x ** 2 + (d.y / .92) ** 2 + d.z ** 2), ribs: d => .07 * (1 - Math.sqrt(Math.abs(Math.sin(4.5 * Math.atan2(d.z, d.x))))) * Math.sqrt(Math.max(0, 1 - d.y * d.y)) },
   ];
   const fruits = list.map(({ y, mat, coat, tint, ribs }) => new Coated(root, {
-    count: 64, out: 1.02, in: .965, core: .955, shape: shaped(coat), dent: .05, reach: [.1, 1.7], crackAt: [.06, .2], fallAt: [.4, .8],
+    count: 64, out: 1.02, in: .965, core: .955, shape: shaped(coat), dent: .05, reach: [.3, 9], bareAt: .2, crackAt: [.06, .2], fallAt: [.4, .8],
     floor: (FLOOR - y) / R, gravity: 9 / R, sink: false, blocks: list.filter(o => o.y !== y).map(o => ({ c: new Vector3(0, (o.y - y) / R, 0), r: 1.04 })),
   }, { flesh: d => .955 * coat(d) - (ribs ? ribs(d) : 0), mat, tint, coat: MAT.sugar, size: R, y, detail: 20 }));
   const berry = fruits[0], N = 80, seeds = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), MAT.seed, N), small = new Vector3(.026, .045, .014);
